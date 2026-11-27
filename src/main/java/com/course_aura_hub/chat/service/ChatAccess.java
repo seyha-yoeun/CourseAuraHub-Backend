@@ -95,6 +95,22 @@ public class ChatAccess {
         };
     }
 
+    /**
+     * Who may mark a reply as the answer to a question in a group or course chat: the person who asked, a group's
+     * owner and admins, a course's staff. Only while they can write there.
+     */
+    public boolean canMarkAnswer(View view, UUID userId, UUID askedBy) {
+        if (!view.canSend()) {
+            return false;
+        }
+        return switch (view.conversation().getType()) {
+            case GROUP -> userId.equals(askedBy) || view.participant() != null && view.participant().isActive()
+                    && view.participant().getRole() != ParticipantRole.MEMBER;
+            case COURSE -> userId.equals(askedBy) || eligibility.isStaff(userId, view.conversation().getCourseId());
+            case DIRECT, SUPPORT -> false;
+        };
+    }
+
     public View requireReadable(Actor actor, Integer conversationId) {
         ChatConversation conversation = conversationRepository.findById(conversationId)
                 .orElseThrow(() -> notFound(conversationId));

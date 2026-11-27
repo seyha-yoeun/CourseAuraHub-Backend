@@ -65,6 +65,15 @@ public interface ChatService {
     /** Takes my reaction off a message, if I had one. */
     ChatDtos.Message unreact(Actor actor, Integer messageId);
 
+    /**
+     * Marks a reply as the answer to the message it quotes, replacing an earlier answer
+     * ({@link ChatAccess#canMarkAnswer}). Returns the reply.
+     */
+    ChatDtos.Message markAnswer(Actor actor, Integer replyId);
+
+    /** Takes the answer mark off a reply. Returns the reply. */
+    ChatDtos.Message unmarkAnswer(Actor actor, Integer replyId);
+
     /** Pins a message at the top of its conversation, if I may pin there ({@link ChatAccess#canPin}). */
     ChatDtos.Conversation pin(Actor actor, Integer messageId);
 

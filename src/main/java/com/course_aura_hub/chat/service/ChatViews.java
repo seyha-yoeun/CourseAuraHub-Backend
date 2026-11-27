@@ -183,6 +183,9 @@ public class ChatViews {
                 : messageRepository.findAllById(replyIds).stream().collect(Collectors.toMap(ChatMessage::getId, item -> item));
         Map<Integer, Map<String, Tally>> reactions = reactions(viewerId, messages);
         Map<Integer, List<UUID>> mentioned = mentions(messages);
+        Map<Integer, Integer> answers = new HashMap<>();
+        Set<Integer> answerIds = new HashSet<>();
+        answers(messages, answers, answerIds);
         Set<UUID> senders = new HashSet<>();
         messages.forEach(message -> senders.add(message.getSenderId()));
         quoted.values().forEach(message -> senders.add(message.getSenderId()));
@@ -201,7 +204,8 @@ public class ChatViews {
             List<ChatDtos.Person> mentions = mentioned.getOrDefault(message.getId(), List.of()).stream()
                     .map(named::get).filter(java.util.Objects::nonNull).toList();
             views.add(message(viewerId, message, named, files.getOrDefault(message.getId(), List.of()), reply,
-                    reactionViews(reactions.get(message.getId()), named), mentions));
+                    reactionViews(reactions.get(message.getId()), named), mentions,
+                    answers.get(message.getId()), answerIds.contains(message.getId())));
         }
         return views;
     }
@@ -279,6 +283,27 @@ public class ChatViews {
 
     public ChatDtos.Message message(UUID viewerId, ChatMessage message) {
         return messages(viewerId, List.of(message)).getFirst();
+    }
+
+    /**
+     * Marked answers among these messages, where both question and answer are still showing: the answer of each
+     * question, and which messages are answers.
+     */
+    private void answers(List<ChatMessage> messages, Map<Integer, Integer> answerOf, Set<Integer> answerIds) {
+        List<Integer> ids = messages.stream().map(ChatMessage::getId).toList();
+        if (ids.isEmpty()) {
+            return;
+        }
+        jdbc.query("""
+                select ca.question_message_id, ca.answer_message_id
+                from chat_answers ca
+                join chat_messages q on q.id = ca.question_message_id and q.deleted_at is null and q.hidden_at is null
+                join chat_messages a on a.id = ca.answer_message_id and a.deleted_at is null and a.hidden_at is null
+                where ca.question_message_id in (:ids) or ca.answer_message_id in (:ids)
+                """, new MapSqlParameterSource("ids", ids), row -> {
+            answerOf.put(row.getInt("question_message_id"), row.getInt("answer_message_id"));
+            answerIds.add(row.getInt("answer_message_id"));
+        });
     }
 
     /** Who each of these messages @mentions, for the ones still showing. */
@@ -387,7 +412,7 @@ public class ChatViews {
 
     private ChatDtos.Message message(UUID viewerId, ChatMessage message, Map<UUID, ChatDtos.Person> named,
                                      List<ChatAttachment> files, ChatDtos.ReplyRef replyTo, List<ChatDtos.Reaction> reactions,
-                                     List<ChatDtos.Person> mentions) {
+                                     List<ChatDtos.Person> mentions, Integer answerId, boolean isAnswer) {
         boolean deleted = message.getDeletedAt() != null;
         boolean hidden = message.getHiddenAt() != null;
         boolean visible = !deleted && !hidden;
@@ -403,7 +428,7 @@ public class ChatViews {
         return new ChatDtos.Message(message.getId(), message.getConversationId(), lower(message.getKind()), sender,
                 visible ? message.getBody() : null, deleted, hidden, attachments, replyTo, visible ? reactions : List.of(),
                 mine ? message.getClientMessageId() : null, mine, message.getCreatedAt(), visible ? message.getEditedAt() : null,
-                visible ? mentions : List.of());
+                visible ? mentions : List.of(), visible ? answerId : null, visible && isAnswer);
     }
 
     private String title(ChatConversation conversation, Course course, ChatDtos.Person peer,

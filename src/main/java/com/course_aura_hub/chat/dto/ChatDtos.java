@@ -176,6 +176,8 @@ public final class ChatDtos {
      * @param clientMessageId only on your own messages
      * @param editedAt        when the sender last edited it, or null
      * @param mentions        people it @mentions; empty once deleted or hidden
+     * @param answerId        on a question: the reply marked as its answer, or null
+     * @param answer          this reply is the marked answer to the message it quotes
      */
     public record Message(
             Integer id,
@@ -192,7 +194,9 @@ public final class ChatDtos {
             boolean mine,
             Instant createdAt,
             Instant editedAt,
-            List<Person> mentions
+            List<Person> mentions,
+            Integer answerId,
+            boolean answer
     ) {
     }
 

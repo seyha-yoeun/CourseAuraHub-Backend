@@ -562,6 +562,63 @@ public class ChatServiceImpl implements ChatService {
 
     @Override
     @Transactional
+    public ChatDtos.Message markAnswer(Actor actor, Integer replyId) {
+        ChatMessage reply = messageRepository.findById(replyId).orElseThrow(() -> ResourceNotFoundException.of("Message", replyId));
+        ChatAccess.View view = access.requireWritable(actor, reply.getConversationId());
+        ChatMessage question = questionOf(reply);
+        if (!access.canMarkAnswer(view, actor.userId(), question.getSenderId())) {
+            throw new ForbiddenActionException("Only the person who asked, or the conversation's staff, can mark the answer");
+        }
+        List<Integer> before = jdbc.queryForList("select answer_message_id from chat_answers where question_message_id = :question",
+                new MapSqlParameterSource("question", question.getId()), Integer.class);
+        jdbc.update("""
+                insert into chat_answers (question_message_id, answer_message_id, marked_by, marked_at)
+                values (:question, :answer, :me, now())
+                on conflict (question_message_id) do update
+                    set answer_message_id = excluded.answer_message_id, marked_by = excluded.marked_by, marked_at = excluded.marked_at
+                """, new MapSqlParameterSource("question", question.getId()).addValue("answer", replyId).addValue("me", actor.userId()));
+        Set<Integer> changed = new LinkedHashSet<>(List.of(question.getId(), replyId));
+        changed.addAll(before);
+        changed.forEach(id -> events.publishEvent(ChatSignal.message(ChatSignal.Kind.MESSAGE_UPDATED, reply.getConversationId(), id, actor.userId())));
+        return views.message(actor.userId(), reply);
+    }
+
+    @Override
+    @Transactional
+    public ChatDtos.Message unmarkAnswer(Actor actor, Integer replyId) {
+        ChatMessage reply = messageRepository.findById(replyId).orElseThrow(() -> ResourceNotFoundException.of("Message", replyId));
+        ChatAccess.View view = access.requireWritable(actor, reply.getConversationId());
+        ChatMessage question = questionOf(reply);
+        if (!access.canMarkAnswer(view, actor.userId(), question.getSenderId())) {
+            throw new ForbiddenActionException("Only the person who asked, or the conversation's staff, can change the answer");
+        }
+        int removed = jdbc.update("delete from chat_answers where question_message_id = :question and answer_message_id = :answer",
+                new MapSqlParameterSource("question", question.getId()).addValue("answer", replyId));
+        if (removed > 0) {
+            for (Integer id : List.of(question.getId(), replyId)) {
+                events.publishEvent(ChatSignal.message(ChatSignal.Kind.MESSAGE_UPDATED, reply.getConversationId(), id, actor.userId()));
+            }
+        }
+        return views.message(actor.userId(), reply);
+    }
+
+    /** The live message a live reply quotes, in a group or course chat: the question an answer belongs to. */
+    private ChatMessage questionOf(ChatMessage reply) {
+        if (reply.getKind() != MessageKind.TEXT || reply.getDeletedAt() != null || reply.getHiddenAt() != null) {
+            throw new BusinessRuleException("This message can't be an answer");
+        }
+        if (reply.getReplyToMessageId() == null) {
+            throw new BusinessRuleException("Only a reply can be marked as the answer to the message it quotes");
+        }
+        ChatMessage question = messageRepository.findById(reply.getReplyToMessageId())
+                .filter(found -> found.getConversationId().equals(reply.getConversationId()))
+                .filter(found -> found.getKind() == MessageKind.TEXT && found.getDeletedAt() == null && found.getHiddenAt() == null)
+                .orElseThrow(() -> new BusinessRuleException("The message this replies to is gone"));
+        return question;
+    }
+
+    @Override
+    @Transactional
     public ChatDtos.Conversation pin(Actor actor, Integer messageId) {
         ChatMessage message = messageRepository.findById(messageId).orElseThrow(() -> ResourceNotFoundException.of("Message", messageId));
         Integer conversationId = message.getConversationId();
@@ -794,6 +851,7 @@ public class ChatServiceImpl implements ChatService {
         jdbc.update("delete from chat_message_hidden_for where user_id = :userId", params);
         jdbc.update("delete from chat_message_reactions where user_id = :userId", params);
         jdbc.update("update chat_pins set pinned_by = null where pinned_by = :userId", params);
+        jdbc.update("update chat_answers set marked_by = null where marked_by = :userId", params);
         jdbc.update("delete from chat_presence where user_id = :userId", params);
         jdbc.update("delete from chat_settings where user_id = :userId", params);
         jdbc.update("delete from chat_restrictions where user_id = :userId", params);

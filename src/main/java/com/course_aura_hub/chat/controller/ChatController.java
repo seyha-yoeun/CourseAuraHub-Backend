@@ -209,6 +209,22 @@ public class ChatController {
         return ResponseEntity.ok(ApiResponse.success(chatService.unreact(Actor.of(user), id)));
     }
 
+    @PutMapping("/api/v1/me/chat/messages/{id}/answer")
+    @Operation(summary = "Mark a reply as the answer",
+            description = "Group and course chats. The person who asked, a group's owner and admins, or a course's staff "
+                    + "mark a reply as the answer to the message it quotes; marking another reply replaces it.")
+    public ResponseEntity<ApiResponse<ChatDtos.Message>> markAnswer(@PathVariable Integer id,
+                                                                   @AuthenticationPrincipal AuthUserPrincipal user) {
+        return ResponseEntity.ok(ApiResponse.success("Marked as the answer", chatService.markAnswer(Actor.of(user), id)));
+    }
+
+    @DeleteMapping("/api/v1/me/chat/messages/{id}/answer")
+    @Operation(summary = "Unmark an answer", description = "The same people who may mark it.")
+    public ResponseEntity<ApiResponse<ChatDtos.Message>> unmarkAnswer(@PathVariable Integer id,
+                                                                     @AuthenticationPrincipal AuthUserPrincipal user) {
+        return ResponseEntity.ok(ApiResponse.success("Answer unmarked", chatService.unmarkAnswer(Actor.of(user), id)));
+    }
+
     @PutMapping("/api/v1/me/chat/messages/{id}/pin")
     @Operation(summary = "Pin a message",
             description = "Either side of a direct or support chat, a group's owner and admins, a course's staff in its "

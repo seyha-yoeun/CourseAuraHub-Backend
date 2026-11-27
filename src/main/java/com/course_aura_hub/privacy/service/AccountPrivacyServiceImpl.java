@@ -302,6 +302,8 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
                 + "pinned_at as \"pinnedAt\" from chat_pins where pinned_by = :userId order by pinned_at");
         queries.put("chatMentionsOfMe", "select message_id as \"messageId\" from chat_message_mentions "
                 + "where user_id = :userId order by message_id");
+        queries.put("chatAnswersMarked", "select question_message_id as \"questionMessageId\", answer_message_id as "
+                + "\"answerMessageId\", marked_at as \"markedAt\" from chat_answers where marked_by = :userId order by marked_at");
         queries.put("chatReactions", "select message_id as \"messageId\", emoji, created_at as \"reactedAt\" "
                 + "from chat_message_reactions where user_id = :userId order by created_at");
         queries.put("chatBlocks", """
