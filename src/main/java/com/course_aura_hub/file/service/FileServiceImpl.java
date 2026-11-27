@@ -124,6 +124,17 @@ public class FileServiceImpl implements FileService {
     }
 
     @Override
+    public String downloadUrl(String contentUrl, String fileName) {
+        if (contentUrl == null || !contentUrl.startsWith(REFERENCE_PREFIX)) {
+            return contentUrl;
+        }
+        if (!properties.enabled()) {
+            return null;
+        }
+        return objectStore.presignDownload(contentUrl.substring(REFERENCE_PREFIX.length()), properties.downloadUrlTtl(), fileName);
+    }
+
+    @Override
     public String toStoredUrl(String contentUrl) {
         if (!StringUtils.hasText(contentUrl) || !properties.enabled()) {
             return contentUrl;

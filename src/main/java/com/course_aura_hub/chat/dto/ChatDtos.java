@@ -1,5 +1,6 @@
 package com.course_aura_hub.chat.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -19,6 +20,7 @@ public final class ChatDtos {
 
     public static final int MAX_BODY_LENGTH = 4000;
     public static final int MAX_MENTIONS = 20;
+    public static final int MAX_CAPTION_LENGTH = 300;
 
     private ChatDtos() {
     }
@@ -39,16 +41,30 @@ public final class ChatDtos {
             // An earlier message in the same conversation this one replies to
             Integer replyToMessageId,
             // People the text @mentions (group and course chats); only those who can read the conversation count
-            @Size(max = MAX_MENTIONS, message = "Mention at most 20 people") List<UUID> mentionUserIds
+            @Size(max = MAX_MENTIONS, message = "Mention at most 20 people") List<UUID> mentionUserIds,
+            // The files with a caption each; when set, it is used instead of attachmentIds
+            @Valid @Size(max = 5, message = "Attach at most 5 files") List<AttachmentInput> attachments
     ) {
 
+        public SendMessageRequest(UUID clientMessageId, String body, List<UUID> attachmentIds, Integer replyToMessageId,
+                                  List<UUID> mentionUserIds) {
+            this(clientMessageId, body, attachmentIds, replyToMessageId, mentionUserIds, null);
+        }
+
         public SendMessageRequest(UUID clientMessageId, String body, List<UUID> attachmentIds) {
-            this(clientMessageId, body, attachmentIds, null, null);
+            this(clientMessageId, body, attachmentIds, null, null, null);
         }
 
         public SendMessageRequest(UUID clientMessageId, String body, List<UUID> attachmentIds, Integer replyToMessageId) {
-            this(clientMessageId, body, attachmentIds, replyToMessageId, null);
+            this(clientMessageId, body, attachmentIds, replyToMessageId, null, null);
         }
+    }
+
+    /** A file to send, with what the sender writes about it. */
+    public record AttachmentInput(
+            @NotNull(message = "fileId is required") UUID fileId,
+            @Size(max = MAX_CAPTION_LENGTH, message = "Captions can be at most 300 characters") String caption
+    ) {
     }
 
     public record ReadRequest(@NotNull(message = "messageId is required") @Positive Integer messageId) {
@@ -147,8 +163,13 @@ public final class ChatDtos {
     public record Person(UUID id, String name, String avatarUrl, boolean staff) {
     }
 
-    /** @param url a short-lived signed link; null when file storage is off */
-    public record Attachment(Integer id, String fileName, String contentType, long size, String url) {
+    /**
+     * @param url         a short-lived signed link that opens the file; null when file storage is off
+     * @param downloadUrl the same file as a download under its name
+     * @param caption     what the sender wrote about it, or null
+     */
+    public record Attachment(Integer id, String fileName, String contentType, long size, String url, String downloadUrl,
+                             String caption) {
     }
 
     /**

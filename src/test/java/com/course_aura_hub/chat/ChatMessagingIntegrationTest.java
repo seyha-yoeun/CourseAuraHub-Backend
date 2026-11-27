@@ -693,6 +693,35 @@ class ChatMessagingIntegrationTest extends ChatTestSupport {
                 .andExpect(jsonPath("$.data.items", hasSize(0)));
     }
 
+    @Test
+    void attachments_canCarryACaptionEach() throws Exception {
+        String slug = courseOwnedBy(registerInstructor());
+        TestUser jane = registerUser();
+        TestUser bo = registerUser();
+        enroll(jane, slug);
+        enroll(bo, slug);
+        int conversation = openDirect(jane, bo);
+        UUID notes = upload(jane, "CHAT_ATTACHMENT", "notes.pdf");
+        UUID slides = upload(jane, "CHAT_ATTACHMENT", "slides.pdf");
+
+        mockMvc.perform(asJson(jane, post(CHAT + "/conversations/" + conversation + "/messages"),
+                        Map.of("clientMessageId", UUID.randomUUID(), "attachments", java.util.List.of(
+                                Map.of("fileId", notes, "caption", "  Week 3 notes  "),
+                                Map.of("fileId", slides)))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.attachments", hasSize(2)))
+                .andExpect(jsonPath("$.data.attachments[0].caption").value("Week 3 notes"))
+                .andExpect(jsonPath("$.data.attachments[1].caption").doesNotExist());
+        mockMvc.perform(as(bo, get(CHAT + "/conversations/" + conversation + "/messages")))
+                .andExpect(jsonPath("$.data.items[0].attachments[0].caption").value("Week 3 notes"));
+
+        UUID another = upload(jane, "CHAT_ATTACHMENT", "more.pdf");
+        mockMvc.perform(asJson(jane, post(CHAT + "/conversations/" + conversation + "/messages"),
+                        Map.of("clientMessageId", UUID.randomUUID(), "attachments", java.util.List.of(
+                                Map.of("fileId", another, "caption", "x".repeat(301))))))
+                .andExpect(status().isBadRequest());
+    }
+
     /** A finished upload, as FileService leaves it after completeUpload. */
     private UUID upload(TestUser owner, String purpose, String name) {
         UUID fileId = UUID.randomUUID();

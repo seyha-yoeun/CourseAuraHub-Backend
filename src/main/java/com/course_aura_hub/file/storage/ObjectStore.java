@@ -12,6 +12,14 @@ public interface ObjectStore {
 
     String presignDownload(String key, Duration ttl);
 
+    /**
+     * Like {@link #presignDownload(String, Duration)}, but the browser saves the file under this name instead of
+     * opening it. Stores that can't ask for that give a plain link.
+     */
+    default String presignDownload(String key, Duration ttl, String fileName) {
+        return presignDownload(key, ttl);
+    }
+
     /** The object's size, or empty if it doesn't exist. */
     Optional<Long> size(String key);
 

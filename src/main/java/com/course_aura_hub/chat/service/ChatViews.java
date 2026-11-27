@@ -419,7 +419,8 @@ public class ChatViews {
         boolean mine = viewerId != null && viewerId.equals(message.getSenderId());
         List<ChatDtos.Attachment> attachments = visible
                 ? files.stream().map(file -> new ChatDtos.Attachment(file.getId(), file.getFileName(), file.getContentType(),
-                file.getSizeBytes(), fileService.playableUrl(file.getFileRef()))).toList()
+                file.getSizeBytes(), fileService.playableUrl(file.getFileRef()),
+                fileService.downloadUrl(file.getFileRef(), file.getFileName()), file.getCaption())).toList()
                 : List.of();
         ChatDtos.Person sender = message.getSenderId() == null ? null : named.get(message.getSenderId());
         if (sender == null && message.getKind() == MessageKind.TEXT) {

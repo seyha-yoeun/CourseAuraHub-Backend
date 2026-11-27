@@ -49,6 +49,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -316,7 +317,26 @@ public class ChatServiceImpl implements ChatService {
             throw new BusinessRuleException("conversationId and clientMessageId are required");
         }
         String body = StringUtils.hasText(request.body()) ? request.body().strip() : null;
-        List<UUID> fileIds = request.attachmentIds() == null ? List.of() : List.copyOf(new LinkedHashSet<>(request.attachmentIds()));
+        // Files with captions, or just their ids
+        Map<UUID, String> captions = new HashMap<>();
+        List<UUID> fileIds;
+        if (request.attachments() != null && !request.attachments().isEmpty()) {
+            LinkedHashSet<UUID> ids = new LinkedHashSet<>();
+            for (ChatDtos.AttachmentInput attachment : request.attachments()) {
+                if (attachment == null || attachment.fileId() == null) {
+                    continue;
+                }
+                ids.add(attachment.fileId());
+                if (StringUtils.hasText(attachment.caption())) {
+                    String caption = attachment.caption().strip();
+                    captions.put(attachment.fileId(), caption.length() > ChatDtos.MAX_CAPTION_LENGTH
+                            ? caption.substring(0, ChatDtos.MAX_CAPTION_LENGTH) : caption);
+                }
+            }
+            fileIds = List.copyOf(ids);
+        } else {
+            fileIds = request.attachmentIds() == null ? List.of() : List.copyOf(new LinkedHashSet<>(request.attachmentIds()));
+        }
         if (body != null && body.length() > ChatDtos.MAX_BODY_LENGTH) {
             throw new BusinessRuleException("Messages can be at most 4000 characters");
         }
@@ -340,12 +360,16 @@ public class ChatServiceImpl implements ChatService {
             throw new BusinessRuleException("You can only reply to a message in this conversation");
         }
         List<StoredFileResponse> files = new ArrayList<>();
+        Map<String, String> captionByRef = new HashMap<>();
         for (UUID fileId : fileIds) {
             StoredFileResponse file = fileService.requireOwnedFile(fileId, me, FilePurpose.CHAT_ATTACHMENT);
             if (attachmentRepository.existsByFileRef(file.url())) {
                 throw new BusinessRuleException("This file was already sent. Upload it again to send it once more.");
             }
             files.add(file);
+            if (captions.containsKey(fileId)) {
+                captionByRef.put(file.url(), captions.get(fileId));
+            }
         }
 
         List<Integer> inserted = jdbc.queryForList("""
@@ -370,6 +394,7 @@ public class ChatServiceImpl implements ChatService {
                     .fileName(file.fileName())
                     .contentType(file.contentType())
                     .sizeBytes(file.size())
+                    .caption(captionByRef.get(file.url()))
                     .build());
         }
         conversationRepository.advanceLastMessage(conversationId, message.getId(), message.getCreatedAt());

@@ -42,4 +42,8 @@ public class ChatAttachment {
 
     @Column(name = "size_bytes", nullable = false, updatable = false)
     private long sizeBytes;
+
+    /** What the sender wrote about this file; null if nothing */
+    @Column(name = "caption", columnDefinition = "text")
+    private String caption;
 }
