@@ -722,6 +722,37 @@ class ChatMessagingIntegrationTest extends ChatTestSupport {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void forward_sendsACopyNamingTheFirstAuthor() throws Exception {
+        String slug = courseOwnedBy(registerInstructor());
+        TestUser jane = registerUser();
+        TestUser bo = registerUser();
+        TestUser kim = registerUser();
+        enroll(jane, slug);
+        enroll(bo, slug);
+        enroll(kim, slug);
+        int fromJane = openDirect(jane, bo);
+        int toKim = openDirect(bo, kim);
+        int original = send(jane, fromJane, "Exam moved to Friday");
+
+        mockMvc.perform(asJson(bo, post(CHAT + "/messages/" + original + "/forward"), Map.of("conversationIds", java.util.List.of(toKim))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].body").value("Exam moved to Friday"))
+                .andExpect(jsonPath("$.data[0].forwarded").value(true))
+                .andExpect(jsonPath("$.data[0].forwardedFrom.id").value(id(jane).toString()));
+        mockMvc.perform(as(kim, get(CHAT + "/conversations/" + toKim + "/messages")))
+                .andExpect(jsonPath("$.data.items[0].forwardedFrom.id").value(id(jane).toString()));
+
+        // Somewhere bo can't write, and a message bo can't read
+        int janeAndKim = openDirect(jane, kim);
+        mockMvc.perform(asJson(bo, post(CHAT + "/messages/" + original + "/forward"), Map.of("conversationIds", java.util.List.of(janeAndKim))))
+                .andExpect(status().isNotFound());
+        int secret = send(jane, janeAndKim, "Just between us");
+        mockMvc.perform(asJson(bo, post(CHAT + "/messages/" + secret + "/forward"), Map.of("conversationIds", java.util.List.of(toKim))))
+                .andExpect(status().isNotFound());
+    }
+
     /** A finished upload, as FileService leaves it after completeUpload. */
     private UUID upload(TestUser owner, String purpose, String name) {
         UUID fileId = UUID.randomUUID();

@@ -46,4 +46,8 @@ public class ChatAttachment {
     /** What the sender wrote about this file; null if nothing */
     @Column(name = "caption", columnDefinition = "text")
     private String caption;
+
+    /** How long a voice message is; null for other files */
+    @Column(name = "duration_ms")
+    private Integer durationMs;
 }

@@ -27,6 +27,9 @@ public interface ObjectStore {
 
     void move(String fromKey, String toKey);
 
+    /** A second object with the same bytes, copied inside the store. */
+    void copy(String fromKey, String toKey);
+
     /** The whole object, refused when it is larger than {@code maxBytes}. For small text such as playlists. */
     byte[] read(String key, int maxBytes);
 

@@ -2,10 +2,12 @@ package com.course_aura_hub.chat.dto;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Future;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
@@ -21,6 +23,8 @@ public final class ChatDtos {
     public static final int MAX_BODY_LENGTH = 4000;
     public static final int MAX_MENTIONS = 20;
     public static final int MAX_CAPTION_LENGTH = 300;
+    public static final int MAX_VOICE_MS = 300_000;
+    public static final int MAX_FORWARD_TARGETS = 5;
 
     private ChatDtos() {
     }
@@ -63,7 +67,10 @@ public final class ChatDtos {
     /** A file to send, with what the sender writes about it. */
     public record AttachmentInput(
             @NotNull(message = "fileId is required") UUID fileId,
-            @Size(max = MAX_CAPTION_LENGTH, message = "Captions can be at most 300 characters") String caption
+            @Size(max = MAX_CAPTION_LENGTH, message = "Captions can be at most 300 characters") String caption,
+            // How long a voice message is; only kept for audio files
+            @PositiveOrZero(message = "durationMs can't be negative")
+            @Max(value = MAX_VOICE_MS, message = "Voice messages can be at most 5 minutes") Integer durationMs
     ) {
     }
 
@@ -167,9 +174,10 @@ public final class ChatDtos {
      * @param url         a short-lived signed link that opens the file; null when file storage is off
      * @param downloadUrl the same file as a download under its name
      * @param caption     what the sender wrote about it, or null
+     * @param durationMs  how long a voice message is; null for other files
      */
     public record Attachment(Integer id, String fileName, String contentType, long size, String url, String downloadUrl,
-                             String caption) {
+                             String caption, Integer durationMs) {
     }
 
     /**
@@ -217,7 +225,18 @@ public final class ChatDtos {
             Instant editedAt,
             List<Person> mentions,
             Integer answerId,
-            boolean answer
+            boolean answer,
+            // Who first wrote a forwarded message; null for messages written here
+            Person forwardedFrom,
+            boolean forwarded
+    ) {
+    }
+
+    /** Sends a copy of a message, files included, into a few of my conversations. */
+    public record ForwardRequest(
+            @NotEmpty(message = "Pick at least one conversation")
+            @Size(max = MAX_FORWARD_TARGETS, message = "Forward to at most 5 conversations at once")
+            List<@NotNull Integer> conversationIds
     ) {
     }
 

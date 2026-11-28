@@ -117,12 +117,17 @@ public class S3ObjectStore implements ObjectStore, AutoCloseable {
 
     @Override
     public void move(String fromKey, String toKey) {
+        copy(fromKey, toKey);
+        delete(fromKey);
+    }
+
+    @Override
+    public void copy(String fromKey, String toKey) {
         call(() -> client.copyObject(request -> request
                 .sourceBucket(bucket)
                 .sourceKey(fromKey)
                 .destinationBucket(bucket)
                 .destinationKey(toKey)));
-        delete(fromKey);
     }
 
     @Override

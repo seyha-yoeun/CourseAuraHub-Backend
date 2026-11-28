@@ -23,6 +23,11 @@ public class DisabledObjectStore implements ObjectStore {
     }
 
     @Override
+    public void copy(String fromKey, String toKey) {
+        throw disabled();
+    }
+
+    @Override
     public Optional<Long> size(String key) {
         throw disabled();
     }

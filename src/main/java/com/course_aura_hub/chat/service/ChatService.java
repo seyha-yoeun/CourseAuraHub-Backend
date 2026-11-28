@@ -77,6 +77,9 @@ public interface ChatService {
     /** Pins a message at the top of its conversation, if I may pin there ({@link ChatAccess#canPin}). */
     ChatDtos.Conversation pin(Actor actor, Integer messageId);
 
+    /** Sends a copy of a readable message (files copied too) into up to 5 conversations I can write in. */
+    List<ChatDtos.Message> forward(Actor actor, Integer messageId, ChatDtos.ForwardRequest request);
+
     /** Takes a pin off. */
     ChatDtos.Conversation unpin(Actor actor, Integer messageId);
 

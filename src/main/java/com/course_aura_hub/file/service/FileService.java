@@ -18,6 +18,12 @@ public interface FileService {
     /** Turns a storage:// reference into a signed link. Any other URL is returned unchanged. */
     String playableUrl(String contentUrl);
 
+    /**
+     * A copy of a private chat file, owned by {@code ownerId} and ready to send, for forwarding: a file can go
+     * with one message only, so a forwarded message gets its own copy.
+     */
+    StoredFileResponse copyForChat(String fileRef, String fileName, UUID ownerId);
+
     /** Like {@link #playableUrl}, but the link makes the browser save the file under this name. */
     String downloadUrl(String contentUrl, String fileName);
 

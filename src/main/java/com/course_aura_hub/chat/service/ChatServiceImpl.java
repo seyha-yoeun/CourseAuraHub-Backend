@@ -55,6 +55,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -312,6 +313,50 @@ public class ChatServiceImpl implements ChatService {
     @Override
     @Transactional
     public ChatDtos.Message send(Actor actor, Integer conversationId, ChatDtos.SendMessageRequest request) {
+        return send(actor, conversationId, request, null);
+    }
+
+    /** Where a forwarded message first came from. */
+    private record Forwarded(Integer messageId, UUID senderId) {
+    }
+
+    @Override
+    @Transactional
+    public List<ChatDtos.Message> forward(Actor actor, Integer messageId, ChatDtos.ForwardRequest request) {
+        UUID me = actor.userId();
+        List<Integer> targets = request.conversationIds() == null ? List.of()
+                : request.conversationIds().stream().filter(Objects::nonNull).distinct().toList();
+        if (targets.isEmpty()) {
+            throw new BusinessRuleException("Pick at least one conversation");
+        }
+        if (targets.size() > ChatDtos.MAX_FORWARD_TARGETS) {
+            throw new BusinessRuleException("Forward to at most " + ChatDtos.MAX_FORWARD_TARGETS + " conversations at once");
+        }
+        ChatMessage source = messageRepository.findById(messageId).orElseThrow(() -> ResourceNotFoundException.of("Message", messageId));
+        access.requireReadable(actor, source.getConversationId());
+        if (source.getKind() != MessageKind.TEXT || source.getDeletedAt() != null || source.getHiddenAt() != null) {
+            throw new BusinessRuleException("This message can't be forwarded");
+        }
+        // Forwarding a forwarded message still credits whoever wrote it first
+        Forwarded origin = source.getForwardedFromMessageId() != null || source.getForwardedFromSenderId() != null
+                ? new Forwarded(source.getForwardedFromMessageId(), source.getForwardedFromSenderId())
+                : new Forwarded(source.getId(), source.getSenderId());
+        List<ChatAttachment> files = attachmentRepository.findByMessageId(source.getId());
+        List<ChatDtos.Message> sent = new ArrayList<>(targets.size());
+        for (Integer target : targets) {
+            // Writing there is checked before any file is copied
+            access.requireWritable(actor, target);
+            List<ChatDtos.AttachmentInput> copies = files.stream()
+                    .map(file -> new ChatDtos.AttachmentInput(fileService.copyForChat(file.getFileRef(), file.getFileName(), me).id(),
+                            file.getCaption(), file.getDurationMs()))
+                    .toList();
+            sent.add(send(actor, target, new ChatDtos.SendMessageRequest(UUID.randomUUID(), source.getBody(), null, null, null,
+                    copies.isEmpty() ? null : copies), origin));
+        }
+        return sent;
+    }
+
+    private ChatDtos.Message send(Actor actor, Integer conversationId, ChatDtos.SendMessageRequest request, Forwarded forwarded) {
         UUID me = actor.userId();
         if (conversationId == null || request.clientMessageId() == null) {
             throw new BusinessRuleException("conversationId and clientMessageId are required");
@@ -319,6 +364,7 @@ public class ChatServiceImpl implements ChatService {
         String body = StringUtils.hasText(request.body()) ? request.body().strip() : null;
         // Files with captions, or just their ids
         Map<UUID, String> captions = new HashMap<>();
+        Map<UUID, Integer> durations = new HashMap<>();
         List<UUID> fileIds;
         if (request.attachments() != null && !request.attachments().isEmpty()) {
             LinkedHashSet<UUID> ids = new LinkedHashSet<>();
@@ -327,6 +373,9 @@ public class ChatServiceImpl implements ChatService {
                     continue;
                 }
                 ids.add(attachment.fileId());
+                if (attachment.durationMs() != null) {
+                    durations.put(attachment.fileId(), attachment.durationMs());
+                }
                 if (StringUtils.hasText(attachment.caption())) {
                     String caption = attachment.caption().strip();
                     captions.put(attachment.fileId(), caption.length() > ChatDtos.MAX_CAPTION_LENGTH
@@ -361,6 +410,7 @@ public class ChatServiceImpl implements ChatService {
         }
         List<StoredFileResponse> files = new ArrayList<>();
         Map<String, String> captionByRef = new HashMap<>();
+        Map<String, Integer> durationByRef = new HashMap<>();
         for (UUID fileId : fileIds) {
             StoredFileResponse file = fileService.requireOwnedFile(fileId, me, FilePurpose.CHAT_ATTACHMENT);
             if (attachmentRepository.existsByFileRef(file.url())) {
@@ -370,15 +420,22 @@ public class ChatServiceImpl implements ChatService {
             if (captions.containsKey(fileId)) {
                 captionByRef.put(file.url(), captions.get(fileId));
             }
+            // Only a recording has a length
+            if (durations.containsKey(fileId) && file.contentType().startsWith("audio/")) {
+                durationByRef.put(file.url(), durations.get(fileId));
+            }
         }
 
         List<Integer> inserted = jdbc.queryForList("""
-                insert into chat_messages (conversation_id, sender_id, client_message_id, kind, body, reply_to_message_id, created_at)
-                values (:conversationId, :me, :clientId, 'TEXT', :body, :replyTo, now())
+                insert into chat_messages (conversation_id, sender_id, client_message_id, kind, body, reply_to_message_id,
+                                           forwarded_from_message_id, forwarded_from_sender_id, created_at)
+                values (:conversationId, :me, :clientId, 'TEXT', :body, :replyTo, :forwardedFrom, :forwardedFromSender, now())
                 on conflict (sender_id, client_message_id) where client_message_id is not null do nothing
                 returning id
                 """, new MapSqlParameterSource("conversationId", conversationId).addValue("me", me)
-                .addValue("clientId", request.clientMessageId()).addValue("body", body).addValue("replyTo", replyTo), Integer.class);
+                .addValue("clientId", request.clientMessageId()).addValue("body", body).addValue("replyTo", replyTo)
+                .addValue("forwardedFrom", forwarded == null ? null : forwarded.messageId())
+                .addValue("forwardedFromSender", forwarded == null ? null : forwarded.senderId()), Integer.class);
         if (inserted.isEmpty()) {
             // A concurrent retry of the same send won the race
             ChatMessage winner = messageRepository.findBySenderIdAndClientMessageId(me, request.clientMessageId())
@@ -395,14 +452,17 @@ public class ChatServiceImpl implements ChatService {
                     .contentType(file.contentType())
                     .sizeBytes(file.size())
                     .caption(captionByRef.get(file.url()))
+                    .durationMs(durationByRef.get(file.url()))
                     .build());
         }
         conversationRepository.advanceLastMessage(conversationId, message.getId(), message.getCreatedAt());
         if (view.participant() != null) {
             participantRepository.advanceRead(conversationId, me, message.getId());
         }
-        notifyOffline(view, message, me, files.size());
-        saveMentions(view, message, me, request.mentionUserIds(), files.size());
+        String preview = ChatViews.preview(message, files.size(),
+                ChatViews.isVoice(files.stream().map(StoredFileResponse::contentType).toList()));
+        notifyOffline(view, message, me, preview);
+        saveMentions(view, message, me, request.mentionUserIds(), preview);
         events.publishEvent(ChatSignal.message(ChatSignal.Kind.MESSAGE_CREATED, conversationId, message.getId(), me));
         return views.message(me, message);
     }
@@ -491,7 +551,7 @@ public class ChatServiceImpl implements ChatService {
         messageRepository.save(message);
         // Left out, the mentions stay as they were; a list (even an empty one) replaces them
         if (request != null && request.mentionUserIds() != null) {
-            saveMentions(view, message, me, request.mentionUserIds(), attachmentRepository.findByMessageId(messageId).size());
+            saveMentions(view, message, me, request.mentionUserIds(), views.previewOf(message));
         }
         events.publishEvent(ChatSignal.message(ChatSignal.Kind.MESSAGE_UPDATED, message.getConversationId(), messageId, me));
         return views.message(me, message);
@@ -862,6 +922,8 @@ public class ChatServiceImpl implements ChatService {
         jdbc.update("delete from chat_message_edits e using chat_messages m where m.id = e.message_id and m.sender_id = :userId", params);
         jdbc.update("delete from chat_message_mentions mm using chat_messages m where m.id = mm.message_id and m.sender_id = :userId", params);
         jdbc.update("delete from chat_message_mentions where user_id = :userId", params);
+        // Forwarded copies of their messages stay with whoever forwarded them, but no longer name them
+        jdbc.update("update chat_messages set forwarded_from_sender_id = null where forwarded_from_sender_id = :userId", params);
         jdbc.update("""
                 update chat_messages set body = null, deleted_at = coalesce(deleted_at, now()), sender_id = null
                 where sender_id = :userId
@@ -910,10 +972,9 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /** Offline delivery: one unread notification per conversation, which digests by email. Course channels don't notify. */
-    private void notifyOffline(ChatAccess.View view, ChatMessage message, UUID sender, int attachments) {
+    private void notifyOffline(ChatAccess.View view, ChatMessage message, UUID sender, String preview) {
         ChatConversation conversation = view.conversation();
         String senderName = people.publicName(sender);
-        String preview = ChatViews.preview(message, attachments);
         String link = link(conversation.getId());
         switch (conversation.getType()) {
             case DIRECT -> {
@@ -952,7 +1013,7 @@ public class ChatServiceImpl implements ChatService {
      * Those newly mentioned are notified, muted or not, unless they blocked the sender. On an edit, people no
      * longer in the list are dropped and only new ones are notified.
      */
-    private void saveMentions(ChatAccess.View view, ChatMessage message, UUID sender, List<UUID> requested, int attachments) {
+    private void saveMentions(ChatAccess.View view, ChatMessage message, UUID sender, List<UUID> requested, String preview) {
         ChatConversation conversation = view.conversation();
         boolean mentionable = conversation.getType() == ConversationType.GROUP || conversation.getType() == ConversationType.COURSE;
         Set<UUID> wanted = new LinkedHashSet<>(requested == null ? List.of() : requested);
@@ -985,7 +1046,7 @@ public class ChatServiceImpl implements ChatService {
         String where = conversation.getType() == ConversationType.COURSE && view.course() != null
                 ? view.course().getTitle() : conversation.getTitle();
         notificationService.notifyUsers(recipients, NotificationType.CHAT_MENTION,
-                people.publicName(sender) + " mentioned you in " + where, ChatViews.preview(message, attachments),
+                people.publicName(sender) + " mentioned you in " + where, preview,
                 link(conversation.getId()) + "?message=" + message.getId());
     }
 
