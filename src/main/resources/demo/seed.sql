@@ -2291,6 +2291,69 @@ JOIN chat_participants p ON p.conversation_id = m.conversation_id AND p.user_id 
 WHERE m.kind = 'TEXT' AND m.body IS NOT NULL
 ORDER BY m.id LIMIT 1;
 
+-- Reactions on live messages, from the other people in the conversation
+INSERT INTO chat_message_reactions (message_id, user_id, emoji, created_at)
+SELECT m.id, p.user_id, (ARRAY['👍', '❤️', '😂', '🎉', '🙏'])[1 + (m.id + (hashtext(p.user_id::text) & 1023)) % 5],
+       least(m.created_at + interval '20 minutes', now())
+FROM chat_messages m
+JOIN chat_participants p ON p.conversation_id = m.conversation_id AND p.user_id <> m.sender_id AND p.left_at IS NULL
+WHERE m.kind = 'TEXT' AND m.body IS NOT NULL AND m.deleted_at IS NULL AND m.hidden_at IS NULL
+ORDER BY random() LIMIT 60;
+
+-- When a few chat members were last online (a past session, not connected now)
+INSERT INTO chat_presence (user_id, instance_id, connected, seen_at)
+SELECT user_id, '00000000-0000-0000-0000-00000000d3e0'::uuid, false,
+       now() - make_interval(mins => (row_number() OVER (ORDER BY user_id))::int * 7)
+FROM (SELECT DISTINCT user_id FROM chat_participants WHERE left_at IS NULL ORDER BY user_id LIMIT 8) s;
+
+-- Two messages edited after sending, with what they said first
+WITH edited AS (
+    SELECT m.id, m.body, m.created_at FROM chat_messages m
+    JOIN chat_conversations c ON c.id = m.conversation_id AND c.type IN ('DIRECT', 'GROUP')
+    WHERE m.kind = 'TEXT' AND m.body IS NOT NULL AND m.deleted_at IS NULL AND m.hidden_at IS NULL
+    ORDER BY m.id LIMIT 2
+), saved AS (
+    INSERT INTO chat_message_edits (message_id, body, edited_at)
+    SELECT id, split_part(body, ' ', 1) || ' ' || split_part(body, ' ', 2) || '…', least(created_at + interval '3 minutes', now())
+    FROM edited
+    RETURNING message_id, edited_at
+)
+UPDATE chat_messages m SET edited_at = s.edited_at FROM saved s WHERE m.id = s.message_id;
+
+-- Each course chat pins its welcome message
+INSERT INTO chat_pins (conversation_id, message_id, pinned_by, pinned_at)
+SELECT DISTINCT ON (c.id) c.id, m.id, m.sender_id, least(m.created_at + interval '1 hour', now())
+FROM chat_conversations c
+JOIN chat_messages m ON m.conversation_id = c.id
+WHERE c.type = 'COURSE' AND m.kind = 'TEXT' AND m.sender_id IS NOT NULL AND m.deleted_at IS NULL AND m.hidden_at IS NULL
+ORDER BY c.id, m.id;
+
+-- A study group question that @mentions a member, and their reply marked as the answer
+DO $mention$
+DECLARE
+    v_group int;
+    v_owner uuid;
+    v_member uuid;
+    v_at timestamptz;
+    v_question int;
+    v_answer int;
+BEGIN
+    SELECT c.id, c.owner_id INTO v_group, v_owner
+    FROM chat_conversations c WHERE c.type = 'GROUP' AND c.status = 'ACTIVE' ORDER BY c.id LIMIT 1;
+    SELECT p.user_id INTO v_member FROM chat_participants p
+    WHERE p.conversation_id = v_group AND p.user_id <> v_owner AND p.left_at IS NULL ORDER BY p.joined_at, p.user_id LIMIT 1;
+    SELECT max(created_at) INTO v_at FROM chat_messages WHERE conversation_id = v_group;
+    v_question := seed_tmp.chat_say(v_group, v_owner, 'TEXT',
+            '@' || seed_tmp.short_name(v_member) || ' could you share your lesson 5 summary before Saturday?',
+            least(v_at + interval '1 hour', now()));
+    INSERT INTO chat_message_mentions (message_id, user_id) VALUES (v_question, v_member);
+    v_answer := seed_tmp.chat_say(v_group, v_member, 'TEXT',
+            'Sure! It covers recursion and the practice set, uploading it tonight.', least(v_at + interval '2 hours', now()));
+    UPDATE chat_messages SET reply_to_message_id = v_question WHERE id = v_answer;
+    INSERT INTO chat_answers (question_message_id, answer_message_id, marked_by, marked_at)
+    VALUES (v_question, v_answer, v_owner, least(v_at + interval '3 hours', now()));
+END $mention$;
+
 -- ===============================================================================================================
 -- 20. Notifications, email preferences, browser push, Telegram
 -- ===============================================================================================================
