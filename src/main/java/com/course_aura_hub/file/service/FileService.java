@@ -18,6 +18,9 @@ public interface FileService {
     /** Turns a storage:// reference into a signed link. Any other URL is returned unchanged. */
     String playableUrl(String contentUrl);
 
+    /** Like {@link #playableUrl}, but the link makes the browser save the file under this name. */
+    String downloadUrl(String contentUrl, String fileName);
+
     /** The value to store for a lesson: a signed link sent back by the edit form becomes its reference again. */
     String toStoredUrl(String contentUrl);
 
@@ -27,7 +30,13 @@ public interface FileService {
      */
     void requireOwned(String reference, String email, FilePurpose purpose);
 
-    /** Marks a replaced file for cleanup, if it is one this user uploaded. Other URLs are ignored. */
+    /**
+     * A finished upload this user made for this purpose, looked up by its id; the response's url is the
+     * storage:// reference for private purposes. Anything else is refused the same way as {@link #requireOwned}.
+     */
+    StoredFileResponse requireOwnedFile(UUID fileId, UUID userId, FilePurpose purpose);
+
+    /** Marks a replaced or deleted file (public URL or storage:// reference) for cleanup, if this user uploaded it. Other URLs are ignored. */
     void release(String url, UUID userId);
 
     void cleanUp();

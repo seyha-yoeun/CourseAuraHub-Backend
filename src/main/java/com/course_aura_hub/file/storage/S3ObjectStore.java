@@ -16,6 +16,8 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
@@ -71,6 +73,24 @@ public class S3ObjectStore implements ObjectStore, AutoCloseable {
         return call(() -> presigner
                 .presignGetObject(request -> request.signatureDuration(ttl).getObjectRequest(download))
                 .url().toString());
+    }
+
+    @Override
+    public String presignDownload(String key, Duration ttl, String fileName) {
+        GetObjectRequest download = GetObjectRequest.builder().bucket(bucket).key(key)
+                .responseContentDisposition(attachmentDisposition(fileName))
+                .build();
+        return call(() -> presigner
+                .presignGetObject(request -> request.signatureDuration(ttl).getObjectRequest(download))
+                .url().toString());
+    }
+
+    /** "attachment" with the name twice: a plain ASCII one for old browsers, and the exact one (RFC 5987). */
+    static String attachmentDisposition(String fileName) {
+        String name = fileName == null || fileName.isBlank() ? "download" : fileName;
+        String ascii = name.replaceAll("[^\\x20-\\x7E]|[\"\\\\]", "_");
+        String encoded = URLEncoder.encode(name, StandardCharsets.UTF_8).replace("+", "%20");
+        return "attachment; filename=\"" + ascii + "\"; filename*=UTF-8''" + encoded;
     }
 
     @Override
