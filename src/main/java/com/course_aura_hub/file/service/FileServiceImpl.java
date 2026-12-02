@@ -124,6 +124,34 @@ public class FileServiceImpl implements FileService {
     }
 
     @Override
+    public StoredFileResponse copyForChat(String fileRef, String fileName, UUID ownerId) {
+        if (fileRef == null || !fileRef.startsWith(REFERENCE_PREFIX)) {
+            throw new BusinessRuleException("This file can't be forwarded");
+        }
+        String fromKey = fileRef.substring(REFERENCE_PREFIX.length());
+        StoredFile original = fileRepository.findByObjectKey(fromKey)
+                .filter(file -> file.getPurpose() == FilePurpose.CHAT_ATTACHMENT && file.getStatus() == FileStatus.READY)
+                .orElseThrow(() -> new BusinessRuleException("This file can't be forwarded"));
+        UUID id = UUID.randomUUID();
+        String extension = fromKey.substring(fromKey.lastIndexOf('.') + 1);
+        String toKey = "%s/%s.%s".formatted(FilePurpose.CHAT_ATTACHMENT.folder(), id, extension);
+        objectStore.copy(fromKey, toKey);
+        Instant now = Instant.now();
+        return toResponse(fileRepository.save(StoredFile.builder()
+                .id(id)
+                .uploadedBy(ownerId)
+                .purpose(FilePurpose.CHAT_ATTACHMENT)
+                .objectKey(toKey)
+                .contentType(original.getContentType())
+                .sizeBytes(original.getSizeBytes())
+                .originalName(fileName == null || fileName.isBlank() ? original.getOriginalName() : fileName)
+                .status(FileStatus.READY)
+                .createdAt(now)
+                .updatedAt(now)
+                .build()));
+    }
+
+    @Override
     public String downloadUrl(String contentUrl, String fileName) {
         if (contentUrl == null || !contentUrl.startsWith(REFERENCE_PREFIX)) {
             return contentUrl;

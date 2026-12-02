@@ -13,6 +13,10 @@ public enum FileType {
     MP4("video/mp4", "mp4"),
     WEBM("video/webm", "webm"),
     PDF("application/pdf", "pdf"),
+    // Voice messages recorded in the browser: WebM/Opus (Chrome, Firefox), Ogg/Opus, MP4/AAC (Safari)
+    AUDIO_WEBM("audio/webm", "webm"),
+    AUDIO_OGG("audio/ogg", "ogg"),
+    AUDIO_MP4("audio/mp4", "m4a"),
     // Captions for video lessons
     VTT("text/vtt", "vtt");
 
@@ -42,7 +46,9 @@ public enum FileType {
             case PNG -> startsWith(start, 0, PNG_START);
             case WEBP -> startsWith(start, 0, ascii("RIFF")) && startsWith(start, 8, ascii("WEBP"));
             case MP4 -> startsWith(start, 4, ascii("ftyp"));
-            case WEBM -> startsWith(start, 0, WEBM_START);
+            case WEBM, AUDIO_WEBM -> startsWith(start, 0, WEBM_START);
+            case AUDIO_OGG -> startsWith(start, 0, ascii("OggS"));
+            case AUDIO_MP4 -> startsWith(start, 4, ascii("ftyp"));
             case PDF -> startsWith(start, 0, ascii("%PDF-"));
             // A WebVTT file starts with WEBVTT, optionally after a UTF-8 byte-order mark
             case VTT -> startsWith(start, 0, ascii("WEBVTT")) || startsWith(start, 3, ascii("WEBVTT"))

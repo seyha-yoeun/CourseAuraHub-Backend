@@ -142,7 +142,7 @@ public class ChatViews {
             }
             ChatDtos.Person sender = message.getSenderId() == null
                     ? new ChatDtos.Person(null, ChatPeople.DELETED_NAME, null, false) : named.get(message.getSenderId());
-            pins.add(new ChatDtos.Pin(message.getId(), preview(message, attachmentCount(message)), sender,
+            pins.add(new ChatDtos.Pin(message.getId(), previewOf(message), sender,
                     row.pinnedBy() == null ? null : named.get(row.pinnedBy()), row.pinnedAt()));
         }
         return pins;
@@ -187,7 +187,10 @@ public class ChatViews {
         Set<Integer> answerIds = new HashSet<>();
         answers(messages, answers, answerIds);
         Set<UUID> senders = new HashSet<>();
-        messages.forEach(message -> senders.add(message.getSenderId()));
+        messages.forEach(message -> {
+            senders.add(message.getSenderId());
+            senders.add(message.getForwardedFromSenderId());
+        });
         quoted.values().forEach(message -> senders.add(message.getSenderId()));
         reactions.values().forEach(byEmoji -> byEmoji.values().forEach(tally -> senders.addAll(tally.recent)));
         mentioned.values().forEach(senders::addAll);
@@ -365,12 +368,30 @@ public class ChatViews {
     }
 
     public ChatDtos.LastMessage lastMessage(ChatMessage message, Map<UUID, ChatDtos.Person> named) {
-        return new ChatDtos.LastMessage(message.getId(), preview(message, attachmentCount(message)),
+        return new ChatDtos.LastMessage(message.getId(), previewOf(message),
                 message.getSenderId() == null ? null : named.get(message.getSenderId()), message.getCreatedAt());
     }
 
     /** Short text for lists and notifications. */
+    /** A message's preview, reading its files only when it has no text. */
+    public String previewOf(ChatMessage message) {
+        if (message.getKind() == MessageKind.SYSTEM || message.getBody() != null && !message.getBody().isBlank()) {
+            return preview(message, 0);
+        }
+        List<ChatAttachment> files = attachmentRepository.findByMessageId(message.getId());
+        return preview(message, files.size(), isVoice(files.stream().map(ChatAttachment::getContentType).toList()));
+    }
+
+    /** A voice message is one recorded clip on its own. */
+    public static boolean isVoice(List<String> contentTypes) {
+        return contentTypes.size() == 1 && contentTypes.getFirst() != null && contentTypes.getFirst().startsWith("audio/");
+    }
+
     public static String preview(ChatMessage message, int attachments) {
+        return preview(message, attachments, false);
+    }
+
+    public static String preview(ChatMessage message, int attachments, boolean voice) {
         if (message.getDeletedAt() != null) {
             return "Message deleted";
         }
@@ -379,11 +400,11 @@ public class ChatViews {
         }
         String body = message.getBody();
         if (body == null || body.isBlank()) {
-            return attachments > 1 ? "Sent " + attachments + " files" : "Sent a file";
+            return voice ? "Voice message" : attachments > 1 ? "Sent " + attachments + " files" : "Sent a file";
         }
         String flat = plainText(body).strip().replaceAll("\\s+", " ");
         if (flat.isEmpty()) {
-            return attachments > 1 ? "Sent " + attachments + " files" : "Sent a file";
+            return voice ? "Voice message" : attachments > 1 ? "Sent " + attachments + " files" : "Sent a file";
         }
         return flat.length() <= PREVIEW_LENGTH ? flat : flat.substring(0, PREVIEW_LENGTH - 1) + "…";
     }
@@ -405,10 +426,6 @@ public class ChatViews {
         return text.replace("`", "");
     }
 
-    private int attachmentCount(ChatMessage message) {
-        return message.getKind() == MessageKind.SYSTEM || message.getBody() != null && !message.getBody().isBlank()
-                ? 0 : attachmentRepository.findByMessageId(message.getId()).size();
-    }
 
     private ChatDtos.Message message(UUID viewerId, ChatMessage message, Map<UUID, ChatDtos.Person> named,
                                      List<ChatAttachment> files, ChatDtos.ReplyRef replyTo, List<ChatDtos.Reaction> reactions,
@@ -420,7 +437,7 @@ public class ChatViews {
         List<ChatDtos.Attachment> attachments = visible
                 ? files.stream().map(file -> new ChatDtos.Attachment(file.getId(), file.getFileName(), file.getContentType(),
                 file.getSizeBytes(), fileService.playableUrl(file.getFileRef()),
-                fileService.downloadUrl(file.getFileRef(), file.getFileName()), file.getCaption())).toList()
+                fileService.downloadUrl(file.getFileRef(), file.getFileName()), file.getCaption(), file.getDurationMs())).toList()
                 : List.of();
         ChatDtos.Person sender = message.getSenderId() == null ? null : named.get(message.getSenderId());
         if (sender == null && message.getKind() == MessageKind.TEXT) {
@@ -429,7 +446,9 @@ public class ChatViews {
         return new ChatDtos.Message(message.getId(), message.getConversationId(), lower(message.getKind()), sender,
                 visible ? message.getBody() : null, deleted, hidden, attachments, replyTo, visible ? reactions : List.of(),
                 mine ? message.getClientMessageId() : null, mine, message.getCreatedAt(), visible ? message.getEditedAt() : null,
-                visible ? mentions : List.of(), visible ? answerId : null, visible && isAnswer);
+                visible ? mentions : List.of(), visible ? answerId : null, visible && isAnswer,
+                visible && message.getForwardedFromSenderId() != null ? named.get(message.getForwardedFromSenderId()) : null,
+                visible && (message.getForwardedFromMessageId() != null || message.getForwardedFromSenderId() != null));
     }
 
     private String title(ChatConversation conversation, Course course, ChatDtos.Person peer,

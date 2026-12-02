@@ -225,6 +225,17 @@ public class ChatController {
         return ResponseEntity.ok(ApiResponse.success("Answer unmarked", chatService.unmarkAnswer(Actor.of(user), id)));
     }
 
+    @PostMapping("/api/v1/me/chat/messages/{id}/forward")
+    @Operation(summary = "Forward a message",
+            description = "Sends a copy of a message you can read, files included (as copies), into up to 5 conversations "
+                    + "you can write in, each checked like a normal send. The copies name the message's first author.")
+    public ResponseEntity<ApiResponse<List<ChatDtos.Message>>> forward(@PathVariable Integer id,
+                                                                      @Valid @RequestBody ChatDtos.ForwardRequest request,
+                                                                      @AuthenticationPrincipal AuthUserPrincipal user) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success("Message forwarded", chatService.forward(Actor.of(user), id, request)));
+    }
+
     @PutMapping("/api/v1/me/chat/messages/{id}/pin")
     @Operation(summary = "Pin a message",
             description = "Either side of a direct or support chat, a group's owner and admins, a course's staff in its "

@@ -52,6 +52,14 @@ public class ChatMessage {
     @Column(name = "reply_to_message_id", updatable = false)
     private Integer replyToMessageId;
 
+    /** The message this one was forwarded from (the first one, when forwarded again); null once that one is gone */
+    @Column(name = "forwarded_from_message_id", updatable = false)
+    private Integer forwardedFromMessageId;
+
+    /** Who wrote the message this one was forwarded from */
+    @Column(name = "forwarded_from_sender_id", updatable = false)
+    private UUID forwardedFromSenderId;
+
     @Column(name = "body", columnDefinition = "text")
     private String body;
 
