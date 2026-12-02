@@ -5,12 +5,12 @@ import com.course_aura_hub.course.repository.CourseRepository;
 import com.course_aura_hub.learner.LearnerIntegrationTestSupport;
 import com.course_aura_hub.notification.service.NotificationStreamRegistry;
 import com.course_aura_hub.order.payment.FakePaymentGateway;
+import com.course_aura_hub.support.FakePayments;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -32,10 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@TestPropertySource(properties = {
-        "app.payment.provider=fake",
-        "app.payment.webhook-secret=test-webhook-secret"
-})
+@FakePayments
 class NotificationIntegrationTest extends LearnerIntegrationTestSupport {
 
     private static final String NOTIFICATIONS = "/api/v1/me/notifications";

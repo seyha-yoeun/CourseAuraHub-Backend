@@ -4,6 +4,7 @@ import com.course_aura_hub.auth.dto.LoginRequest;
 import com.course_aura_hub.auth.exception.InvalidOneTimeCodeException;
 import com.course_aura_hub.auth.facade.AuthFacade;
 import com.course_aura_hub.auth.model.User;
+import com.course_aura_hub.common.email.outbox.service.EmailOutboxService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -25,6 +26,8 @@ class RegistrationVerificationIntegrationTest extends AuthIntegrationTestSupport
 
     @Autowired
     private AuthFacade authFacade;
+    @Autowired
+    private EmailOutboxService emailOutbox;
 
     @Test
     void register_createsPendingUserAndEmailsHashedCode() throws Exception {
@@ -199,17 +202,21 @@ class RegistrationVerificationIntegrationTest extends AuthIntegrationTestSupport
     }
 
     @Test
-    void emailDeliveryFailure_returns503AndKeepsAccountPending() throws Exception {
+    void emailDeliveryFailure_queuesTheCodeUntilSmtpRecovers() throws Exception {
         String email = uniqueEmail("smtpdown");
         emailSender.setFailing(true);
 
-        register(email, PASSWORD)
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("SMTP"))));
-
+        // The code isn't lost: the outbox keeps it and tries again
+        register(email, PASSWORD).andExpect(status().isAccepted());
+        assertThat(emailSender.sentTo(email)).isEmpty();
         User user = userRepository.findByEmail(email).orElseThrow();
         assertThat(user.isEmailVerified()).isFalse();
         login(email, PASSWORD, false).andExpect(status().isForbidden());
+
+        emailSender.setFailing(false);
+        jdbcTemplate.update("update email_outbox set next_attempt_at = now() where lower(recipient) = lower(?)", email);
+        emailOutbox.deliverDue();
+        verifyEmail(email, emailSender.latestVerificationCode(email)).andExpect(status().isOk());
     }
 
     @Test

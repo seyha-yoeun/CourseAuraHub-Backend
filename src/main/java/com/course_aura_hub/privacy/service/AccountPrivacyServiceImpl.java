@@ -124,6 +124,9 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
                 "push_muted_types")) {
             jdbc.update("delete from " + table + " where user_id = :userId", params);
         }
+        // Emails waiting to go to them, and the record of those sent (matched by address, before it is anonymized)
+        jdbc.update("delete from email_outbox where lower(recipient) = lower(:email)",
+                new MapSqlParameterSource("email", user.getEmail()));
         // Learner extras that are not records of money or achievement
         for (String table : List.of("wishlist_items", "cart_items", "lesson_notes", "learner_reminders", "learner_goals")) {
             jdbc.update("delete from " + table + " where student_id = :studentId", params);
@@ -313,6 +316,11 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
                 from chat_settings where user_id = :userId""");
         queries.put("chatPresence", """
                 select max(seen_at) as "lastSeenAt" from chat_presence where user_id = :userId having count(*) > 0""");
+        // Subjects and dates only: bodies can hold codes and links, and sent ones are already cleared
+        queries.put("emails", """
+                select subject, lower(status) as status, created_at as "createdAt", sent_at as "sentAt"
+                from email_outbox where lower(recipient) = (select lower(email) from users where id = :userId)
+                order by created_at""");
         return queries;
     }
 }

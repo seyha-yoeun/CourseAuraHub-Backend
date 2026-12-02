@@ -4,11 +4,11 @@ import com.course_aura_hub.course.model.Course;
 import com.course_aura_hub.course.repository.CourseRepository;
 import com.course_aura_hub.learner.LearnerIntegrationTestSupport;
 import com.course_aura_hub.order.payment.FakePaymentGateway;
+import com.course_aura_hub.support.FakePayments;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -23,10 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@TestPropertySource(properties = {
-        "app.payment.provider=fake",
-        "app.payment.webhook-secret=test-webhook-secret"
-})
+@FakePayments
 class CouponIntegrationTest extends LearnerIntegrationTestSupport {
 
     @Autowired

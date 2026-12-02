@@ -2751,6 +2751,22 @@ INSERT INTO rate_limit_buckets (bucket_key, tokens, refilled_at, allowed)
 SELECT encode(sha256(convert_to('seed|' || n, 'UTF8')), 'hex'), 10 - n, now() - make_interval(mins => n), true
 FROM generate_series(1, 3) AS n;
 
+-- The email outbox as the app leaves it: sent emails without their bodies, one that failed (kept for a resend)
+-- and a verification code that expired before the mail server came back
+INSERT INTO email_outbox (recipient, subject, status, attempts, next_attempt_at, created_at, updated_at, sent_at)
+SELECT email, 'Welcome to CourseAuraHub', 'SENT', 1, now() - make_interval(days => n), now() - make_interval(days => n),
+       now() - make_interval(days => n), now() - make_interval(days => n)
+FROM (SELECT email, row_number() OVER (ORDER BY email)::int AS n FROM users
+      WHERE email LIKE '%@demo.courseaurahub.io' AND enabled ORDER BY email LIMIT 5) s;
+INSERT INTO email_outbox (recipient, subject, text_body, status, attempts, next_attempt_at, last_error, created_at, updated_at)
+VALUES ('bopha.lim@demo.courseaurahub.io', 'Your weekly CourseAuraHub report',
+        'Enrollments, revenue and reviews for the week.', 'FAILED', 6, now() - interval '1 day', 'SocketTimeoutException',
+        now() - interval '2 days', now() - interval '1 day');
+INSERT INTO email_outbox (recipient, subject, status, attempts, next_attempt_at, expires_at, last_error, created_at, updated_at)
+VALUES ('pending.signup@demo.courseaurahub.io', 'Your CourseAuraHub verification code', 'EXPIRED', 3,
+        now() - interval '3 hours', now() - interval '3 hours', 'MailConnectException', now() - interval '4 hours',
+        now() - interval '3 hours');
+
 -- ===============================================================================================================
 -- 23. Derived values, exactly as the services keep them
 -- ===============================================================================================================

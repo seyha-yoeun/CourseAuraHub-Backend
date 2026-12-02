@@ -2,11 +2,11 @@ package com.course_aura_hub.cart;
 
 import com.course_aura_hub.learner.LearnerIntegrationTestSupport;
 import com.course_aura_hub.order.payment.FakePaymentGateway;
+import com.course_aura_hub.support.FakePayments;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.math.BigDecimal;
@@ -22,10 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@TestPropertySource(properties = {
-        "app.payment.provider=fake",
-        "app.payment.webhook-secret=test-webhook-secret"
-})
+@FakePayments
 class CartIntegrationTest extends LearnerIntegrationTestSupport {
 
     private static final String CART = "/api/v1/me/cart";

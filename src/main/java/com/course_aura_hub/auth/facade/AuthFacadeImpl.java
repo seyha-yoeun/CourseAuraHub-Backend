@@ -42,7 +42,8 @@ public class AuthFacadeImpl implements AuthFacade {
     @Override
     public VerificationRequiredResponse register(RegisterRequest request) {
         log.info("Facade orchestrating registration");
-        // Delivery failure surfaces as 503 so the user knows to retry; the account stays pending
+        // The email is queued and retried by the outbox; only a failure to queue it (mail switched off, database
+        // down) surfaces as 503, and the account stays pending
         registrationService.register(request).ifPresent(authEmailService::send);
         return verificationRequired(request.email());
     }

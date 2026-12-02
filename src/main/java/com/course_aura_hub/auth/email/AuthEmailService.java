@@ -26,7 +26,10 @@ public class AuthEmailService {
     private final AuthAuditService auditService;
 
     /**
-     * @throws EmailDeliveryException when the provider fails; callers decide whether that is fatal
+     * Queues the email in the outbox, which retries failed deliveries.
+     *
+     * @throws EmailDeliveryException when it can't be queued (mail switched off, database down); callers decide
+     *                                whether that is fatal
      */
     public void send(AuthEmail email) {
         try {
