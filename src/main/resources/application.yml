@@ -310,8 +310,13 @@ app:
 
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
-    # Upper bound on tracked client/endpoint buckets (LRU eviction)
+    # DATABASE: buckets in Postgres, shared by every instance (falls back to memory if the database fails).
+    # MEMORY: each instance counts on its own.
+    store: ${RATE_LIMIT_STORE:DATABASE}
+    # Upper bound on buckets held in memory (MEMORY store, and the database fallback; LRU eviction)
     max-tracked-clients: ${RATE_LIMIT_MAX_TRACKED_CLIENTS:50000}
+    # Shared buckets unused this long are deleted by the nightly auth maintenance job; keep it longer than every period
+    idle-retention: ${RATE_LIMIT_IDLE_RETENTION:1h}
     default-rule:
       capacity: 100
       period: 1m

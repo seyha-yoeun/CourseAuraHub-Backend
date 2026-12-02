@@ -1,7 +1,9 @@
 package com.course_aura_hub.auth.service;
 
 import com.course_aura_hub.auth.config.AuthSecurityProperties;
+import com.course_aura_hub.auth.config.RateLimitProperties;
 import com.course_aura_hub.auth.repository.OneTimeTokenRepository;
+import com.course_aura_hub.common.ratelimit.SharedRateLimiter;
 import com.course_aura_hub.common.scheduling.ClusterJobLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * Deletes expired one-time tokens and refresh sessions so the tables stay bounded.
+ * Deletes expired one-time tokens, refresh sessions and idle rate limit buckets so the tables stay bounded.
  */
 @Slf4j
 @Component
@@ -24,6 +26,8 @@ public class AuthMaintenanceJob {
     private final RefreshSessionService refreshSessionService;
     private final AuthSecurityProperties properties;
     private final ClusterJobLock jobLock;
+    private final SharedRateLimiter rateLimiter;
+    private final RateLimitProperties rateLimitProperties;
 
     @Scheduled(cron = "${app.security.auth.cleanup-cron:0 17 3 * * *}")
     @Transactional
@@ -32,7 +36,9 @@ public class AuthMaintenanceJob {
         jobLock.runExclusively("auth-maintenance", Duration.ofMinutes(10), Duration.ofMinutes(1), () -> {
             int tokens = oneTimeTokenRepository.deleteExpiredBefore(Instant.now().minus(properties.tokenRetention()));
             int sessions = refreshSessionService.purgeExpired();
-            log.info("Auth maintenance removed {} expired one-time tokens and {} expired refresh tokens", tokens, sessions);
+            int buckets = rateLimiter.purgeIdle(rateLimitProperties.idleRetention());
+            log.info("Auth maintenance removed {} expired one-time tokens, {} expired refresh tokens and {} idle rate limit buckets",
+                    tokens, sessions, buckets);
         });
     }
 }

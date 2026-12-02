@@ -15,7 +15,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 
 ## 1. Production readiness (P0)
 
-- [ ] **Shared rate limits across servers** (M, P0)
+- [x] **Shared rate limits across servers** (M, P0) — done in `feat/shared-rate-limits`
   `auth/config/RateLimitingFilter.java` keeps buckets in memory on each server, so 3 servers allow 3× the login attempts.
   Store the buckets in Postgres (bucket4j's JDBC proxy manager) so every server counts the same attempts.
 - [ ] **Email outbox with retries** (M, P0)

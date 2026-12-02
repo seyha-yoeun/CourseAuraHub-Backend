@@ -2746,6 +2746,11 @@ FROM unnest(ARRAY['auth-maintenance', 'catalog-events-prune', 'weekly-report', '
                   'notification-digest', 'instructor-earnings-release', 'referral-rewards', 'learner-reminders',
                   'subscription-renewals', 'telegram-polling', 'video-transcode']) AS name;
 
+-- Rate limit buckets as the API leaves them: hashed keys, part-spent, refilling over time
+INSERT INTO rate_limit_buckets (bucket_key, tokens, refilled_at, allowed)
+SELECT encode(sha256(convert_to('seed|' || n, 'UTF8')), 'hex'), 10 - n, now() - make_interval(mins => n), true
+FROM generate_series(1, 3) AS n;
+
 -- ===============================================================================================================
 -- 23. Derived values, exactly as the services keep them
 -- ===============================================================================================================
