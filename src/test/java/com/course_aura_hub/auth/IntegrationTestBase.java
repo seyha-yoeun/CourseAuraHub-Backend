@@ -28,6 +28,8 @@ public abstract class IntegrationTestBase {
         // Tests never read a developer's .env (see spring.config.import): it could switch on demo data, which empties
         // every table, or real credentials. Set before any Spring context starts.
         System.setProperty("APP_ENV_FILE", "target/no-env-file-in-tests");
+        // The app runs on UTC (CourseAuraHubApplication.main); contexts started by tests skip main, so match it here
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(com.course_aura_hub.CourseAuraHubApplication.TIME_ZONE));
         postgres.start();
     }
 

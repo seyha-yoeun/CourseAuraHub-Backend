@@ -41,7 +41,9 @@ public class EmailOutboxServiceImpl implements EmailOutboxService {
     private static final Set<String> STATUSES = Set.of("PENDING", "SENT", "FAILED", "EXPIRED");
     private static final int MAX_ROUNDS = 10;
     private static final int MAX_PAGE_SIZE = 100;
-    private static final String RETURNED = "id, recipient, subject, text_body, html_body, attempts, expires_at";
+    // Expiry is judged by the database clock, the same one the other times in the row come from
+    private static final String RETURNED = "id, recipient, subject, text_body, html_body, attempts, expires_at, "
+            + "(expires_at is not null and expires_at <= now()) as expired";
     private static final String CLAIM_ONE = """
             update email_outbox set attempts = attempts + 1, next_attempt_at = now() + make_interval(secs => :leaseSeconds),
                                     updated_at = now()
@@ -59,12 +61,12 @@ public class EmailOutboxServiceImpl implements EmailOutboxService {
             """;
 
     private record Claimed(long id, String to, String subject, String textBody, String htmlBody, int attempts,
-                           Instant expiresAt) {
+                           Instant expiresAt, boolean expired) {
     }
 
     private static final RowMapper<Claimed> CLAIMED = (rs, row) -> new Claimed(rs.getLong("id"), rs.getString("recipient"),
             rs.getString("subject"), rs.getString("text_body"), rs.getString("html_body"), rs.getInt("attempts"),
-            instant(rs, "expires_at"));
+            instant(rs, "expires_at"), rs.getBoolean("expired"));
     private static final RowMapper<EmailOutboxDtos.Entry> ENTRY = (rs, row) -> new EmailOutboxDtos.Entry(
             rs.getLong("id"), rs.getString("recipient"), rs.getString("subject"), rs.getString("status"),
             rs.getInt("attempts"), rs.getString("last_error"), instant(rs, "created_at"), instant(rs, "next_attempt_at"),
@@ -197,7 +199,7 @@ public class EmailOutboxServiceImpl implements EmailOutboxService {
     }
 
     private void attempt(Claimed email) {
-        if (email.expiresAt() != null && !email.expiresAt().isAfter(Instant.now())) {
+        if (email.expired()) {
             finish(email.id(), "EXPIRED", null);
             log.info("Email {} expired before it could be delivered", email.id());
             return;
