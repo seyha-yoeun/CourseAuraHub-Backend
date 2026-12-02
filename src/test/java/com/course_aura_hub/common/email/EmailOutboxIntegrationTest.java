@@ -115,7 +115,7 @@ class EmailOutboxIntegrationTest extends LearnerIntegrationTestSupport {
         sender.send(new EmailMessage(to, "Your code", "123456", null, Instant.now().plusSeconds(600)));
         emailSender.setFailing(false);
 
-        jdbcTemplate.update("update email_outbox set next_attempt_at = now(), expires_at = now() - interval '1 second' "
+        jdbcTemplate.update("update email_outbox set next_attempt_at = now(), expires_at = now() - interval '1 minute' "
                 + "where lower(recipient) = lower(?)", to);
         outbox.deliverDue();
 
