@@ -7,6 +7,7 @@ import com.course_aura_hub.common.exception.BusinessRuleException;
 import com.course_aura_hub.common.exception.ForbiddenActionException;
 import com.course_aura_hub.common.exception.ResourceNotFoundException;
 import com.course_aura_hub.common.exception.ServiceUnavailableException;
+import com.course_aura_hub.common.ratelimit.SharedRateLimiter;
 import com.course_aura_hub.common.security.Actor;
 import com.course_aura_hub.course.service.CourseAccess;
 import com.course_aura_hub.curriculum.model.Lesson;
@@ -17,8 +18,6 @@ import com.course_aura_hub.quiz.dto.QuizAdminRequest;
 import com.course_aura_hub.settings.service.SettingsService;
 import com.course_aura_hub.student.model.Student;
 import com.course_aura_hub.student.repository.StudentCourseRepository;
-import io.github.bucket4j.Bandwidth;
-import io.github.bucket4j.Bucket;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,7 +36,6 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -53,7 +51,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class AssistantServiceImpl implements AssistantService {
 
     private static final long STREAM_TIMEOUT_MS = Duration.ofMinutes(3).toMillis();
-    private static final int MAX_TRACKED = 10_000;
     private static final long SUMMARY_TOKENS = 2_000L;
 
     private final ClaudeGateway claude;
@@ -67,12 +64,7 @@ public class AssistantServiceImpl implements AssistantService {
     private final AssistantProperties properties;
     private final RateLimitProperties rateLimitProperties;
     private final TransactionTemplate transaction;
-    private final Map<String, Bucket> buckets = new LinkedHashMap<>(256, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Bucket> eldest) {
-            return size() > MAX_TRACKED;
-        }
-    };
+    private final SharedRateLimiter limiter;
 
     // Answers stream on their own threads, so a slow model never holds a request thread. Deliberately not a bean:
     // an Executor bean would replace Spring Boot's default task executor
@@ -83,7 +75,8 @@ public class AssistantServiceImpl implements AssistantService {
                                 LessonAvailability lessonAvailability, LearnerAccountService learnerAccountService,
                                 StudentCourseRepository studentCourseRepository, SettingsService settingsService,
                                 JdbcTemplate jdbcTemplate, AssistantProperties properties,
-                                RateLimitProperties rateLimitProperties, PlatformTransactionManager transactionManager) {
+                                RateLimitProperties rateLimitProperties, PlatformTransactionManager transactionManager,
+                                SharedRateLimiter limiter) {
         this.claude = claude;
         this.lessonRepository = lessonRepository;
         this.courseAccess = courseAccess;
@@ -95,6 +88,7 @@ public class AssistantServiceImpl implements AssistantService {
         this.properties = properties;
         this.rateLimitProperties = rateLimitProperties;
         this.transaction = new TransactionTemplate(transactionManager);
+        this.limiter = limiter;
     }
 
     @Override
@@ -381,16 +375,7 @@ public class AssistantServiceImpl implements AssistantService {
         if (!rateLimitProperties.enabled()) {
             return true;
         }
-        Bucket bucket;
-        synchronized (buckets) {
-            bucket = buckets.computeIfAbsent(key, ignored -> Bucket.builder()
-                    .addLimit(Bandwidth.builder()
-                            .capacity(properties.requestsPerMinute())
-                            .refillGreedy(properties.requestsPerMinute(), Duration.ofMinutes(1))
-                            .build())
-                    .build());
-        }
-        return bucket.tryConsume(1);
+        return limiter.tryConsume("assistant|" + key, properties.requestsPerMinute(), Duration.ofMinutes(1)).allowed();
     }
 
     private static String sha256(String text) {

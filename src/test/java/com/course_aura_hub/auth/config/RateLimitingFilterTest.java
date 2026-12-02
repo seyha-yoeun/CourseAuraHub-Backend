@@ -2,6 +2,7 @@ package com.course_aura_hub.auth.config;
 
 import com.course_aura_hub.auth.security.ClientInfoResolver;
 import com.course_aura_hub.auth.security.ClientInfoResolverTestSupport;
+import com.course_aura_hub.common.ratelimit.SharedRateLimiter;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -47,7 +48,7 @@ class RateLimitingFilterTest {
         for (int i = 0; i < 500; i++) {
             run(filter, loginRequest("10." + (i / 250) + ".0." + (i % 250)));
         }
-        assertThat(filter.trackedClientCount()).isLessThanOrEqualTo(50);
+        assertThat(limiter.localBucketCount()).isLessThanOrEqualTo(50);
     }
 
     @Test
@@ -58,14 +59,17 @@ class RateLimitingFilterTest {
             request.setRemoteAddr("192.0.2.200");
             run(filter, request);
         }
-        assertThat(filter.trackedClientCount()).isEqualTo(1);
+        assertThat(limiter.localBucketCount()).isEqualTo(1);
     }
 
-    private static RateLimitingFilter filter(int maxClients) {
-        RateLimitProperties properties = new RateLimitProperties(true, maxClients,
-                new RateLimitProperties.Rule(null, 100, Duration.ofMinutes(1)), Map.of());
+    private SharedRateLimiter limiter;
+
+    private RateLimitingFilter filter(int maxClients) {
+        RateLimitProperties properties = new RateLimitProperties(true, RateLimitProperties.Store.MEMORY, maxClients,
+                Duration.ofHours(1), new RateLimitProperties.Rule(null, 100, Duration.ofMinutes(1)), Map.of());
+        limiter = SharedRateLimiter.inMemory(maxClients);
         return new RateLimitingFilter(properties, new ClientInfoResolver(
-                ClientInfoResolverTestSupport.properties(List.of())));
+                ClientInfoResolverTestSupport.properties(List.of())), limiter);
     }
 
     private static MockHttpServletRequest loginRequest(String ip) {
