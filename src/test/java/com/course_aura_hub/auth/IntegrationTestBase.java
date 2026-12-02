@@ -25,6 +25,9 @@ public abstract class IntegrationTestBase {
             .withPassword("postgres");
 
     static {
+        // Tests never read a developer's .env (see spring.config.import): it could switch on demo data, which empties
+        // every table, or real credentials. Set before any Spring context starts.
+        System.setProperty("APP_ENV_FILE", "target/no-env-file-in-tests");
         postgres.start();
     }
 
@@ -46,6 +49,14 @@ public abstract class IntegrationTestBase {
         registry.add("app.cors.allowed-origins", () -> "http://localhost:3000");
         // Chat presence: show someone offline a second after their last session closes, so tests needn't wait
         registry.add("app.chat.presence-grace", () -> "PT1S");
+        // Safety net if a .env slips through anyway (e.g. an IDE setting APP_ENV_FILE): never seed over test data
+        registry.add("app.demo-data.enabled", () -> "false");
+        // No background outbox polling: with many cached contexts on one database, another context's job would send
+        // a test's emails behind its back. Tests deliver due emails themselves with EmailOutboxService.deliverDue()
+        registry.add("app.mail.outbox.poll-interval", () -> "PT1H");
+        // Close open streams at the end instead of waiting 30 seconds per context for them
+        registry.add("server.shutdown", () -> "immediate");
+        registry.add("spring.lifecycle.timeout-per-shutdown-phase", () -> "2s");
     }
 
     @BeforeEach

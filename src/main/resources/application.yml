@@ -3,7 +3,9 @@ server:
 
 spring:
   config:
-    import: "optional:file:.env[.properties]"
+    # Local settings from .env; APP_ENV_FILE points elsewhere (the tests point it at nothing, so a developer's .env,
+    # with demo data or real credentials, never reaches them)
+    import: "optional:file:${APP_ENV_FILE:.env}[.properties]"
 
   application:
     name: course-aura-hub

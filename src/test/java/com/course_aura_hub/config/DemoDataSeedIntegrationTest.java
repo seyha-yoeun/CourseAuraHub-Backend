@@ -45,6 +45,9 @@ class DemoDataSeedIntegrationTest {
             .withPassword("postgres");
 
     static {
+        // Tests never read a developer's .env (see spring.config.import): it could switch on demo data, which empties
+        // every table, or real credentials. Set before any Spring context starts.
+        System.setProperty("APP_ENV_FILE", "target/no-env-file-in-tests");
         postgres.start();
     }
 
@@ -61,6 +64,9 @@ class DemoDataSeedIntegrationTest {
         registry.add("app.cors.allowed-origins", () -> "http://localhost:3000");
         registry.add("app.demo-data.enabled", () -> "true");
         registry.add("app.demo-data.password", () -> PASSWORD);
+        registry.add("app.mail.outbox.poll-interval", () -> "PT1H");
+        registry.add("server.shutdown", () -> "immediate");
+        registry.add("spring.lifecycle.timeout-per-shutdown-phase", () -> "2s");
     }
 
     @Autowired

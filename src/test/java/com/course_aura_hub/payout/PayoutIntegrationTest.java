@@ -4,11 +4,11 @@ import com.course_aura_hub.auth.model.Role;
 import com.course_aura_hub.learner.LearnerIntegrationTestSupport;
 import com.course_aura_hub.order.payment.FakePaymentGateway;
 import com.course_aura_hub.payout.service.EarningService;
+import com.course_aura_hub.support.FakePayments;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.HashMap;
@@ -20,12 +20,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@TestPropertySource(properties = {
-        "app.payment.provider=fake",
-        "app.payment.webhook-secret=test-webhook-secret",
-        "app.payouts.instructor-share-percent=70",
-        "app.payouts.minimum-amount=10.00"
-})
+@FakePayments
 class PayoutIntegrationTest extends LearnerIntegrationTestSupport {
 
     private static final String EARNINGS = "/api/v1/instructor/earnings";
