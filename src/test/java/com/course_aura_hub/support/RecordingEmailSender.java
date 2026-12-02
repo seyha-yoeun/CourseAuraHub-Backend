@@ -2,7 +2,7 @@ package com.course_aura_hub.support;
 
 import com.course_aura_hub.common.email.EmailDeliveryException;
 import com.course_aura_hub.common.email.EmailMessage;
-import com.course_aura_hub.common.email.EmailSender;
+import com.course_aura_hub.common.email.EmailTransport;
 
 import java.util.List;
 import java.util.Optional;
@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 /**
  * In-memory email sender for tests: records messages so tests can read codes and links.
  */
-public class RecordingEmailSender implements EmailSender {
+public class RecordingEmailSender implements EmailTransport {
 
     private static final Pattern CODE = Pattern.compile("^(\\d{6,10})$", Pattern.MULTILINE);
     private static final Pattern RESET_TOKEN = Pattern.compile("[?&]token=([A-Za-z0-9_-]+)");

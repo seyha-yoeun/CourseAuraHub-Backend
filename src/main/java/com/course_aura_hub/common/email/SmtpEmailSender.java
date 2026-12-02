@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
  */
 @Slf4j
 @RequiredArgsConstructor
-public class SmtpEmailSender implements EmailSender {
+public class SmtpEmailSender implements EmailTransport {
 
     private final JavaMailSender mailSender;
     private final AppMailProperties properties;

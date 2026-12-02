@@ -333,6 +333,17 @@ app:
     enabled: ${MAIL_ENABLED:true}
     from: ${MAIL_FROM:no-reply@courseaurahub.local}
     from-name: ${MAIL_FROM_NAME:CourseAuraHub}
+    # Every email is saved to email_outbox first and delivered after commit; failures are retried
+    outbox:
+      poll-interval: ${MAIL_OUTBOX_POLL_INTERVAL:PT15S}
+      batch-size: ${MAIL_OUTBOX_BATCH_SIZE:50}
+      # A claimed email counts as due again after this (a send that crashed)
+      lease: ${MAIL_OUTBOX_LEASE:2m}
+      # Waits after each failed attempt; after the last one the email is FAILED (6 attempts over about 9 hours)
+      retry-delays: ${MAIL_OUTBOX_RETRY_DELAYS:1m,5m,30m,2h,6h}
+      sent-retention: ${MAIL_OUTBOX_SENT_RETENTION:14d}
+      failed-retention: ${MAIL_OUTBOX_FAILED_RETENTION:30d}
+      purge-cron: ${MAIL_OUTBOX_PURGE_CRON:0 41 4 * * *}
 
   security:
     bootstrap-admin:

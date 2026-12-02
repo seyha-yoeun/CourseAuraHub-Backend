@@ -7,11 +7,16 @@ import lombok.extern.slf4j.Slf4j;
  * flows that depend on email (verification, reset) never report false success.
  */
 @Slf4j
-public class DisabledEmailSender implements EmailSender {
+public class DisabledEmailSender implements EmailTransport {
 
     @Override
     public void send(EmailMessage message) {
         log.warn("Email delivery is disabled (app.mail.enabled=false); dropped subject=\"{}\"", message.subject());
         throw new EmailDeliveryException("Email delivery is disabled");
+    }
+
+    @Override
+    public boolean enabled() {
+        return false;
     }
 }

@@ -35,8 +35,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.HtmlUtils;
 
@@ -117,7 +115,8 @@ public class GiftServiceImpl implements GiftService {
             String course = code.getCourse().getTitle();
             String recipient = code.getRecipientEmail();
             String message = code.getMessage();
-            afterCommit(() -> sendGiftEmail(recipient, from, course, message, raw));
+            // Queued in this transaction: the outbox sends it once the payment commits
+            sendGiftEmail(recipient, from, course, message, raw);
             notificationService.notifyStudent(order.getStudent().getId(), NotificationType.ENROLLED, "Gift sent",
                     "Your gift of %s is on its way to %s.".formatted(course, recipient), "/gifts");
             log.info("Gift code issued codeId={} order={}", code.getId(), order.getOrderNumber());
@@ -309,18 +308,5 @@ public class GiftServiceImpl implements GiftService {
 
     private String hash(String normalizedCode) {
         return tokenHasher.hash(HASH_PURPOSE, normalizedCode);
-    }
-
-    private static void afterCommit(Runnable action) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    action.run();
-                }
-            });
-        } else {
-            action.run();
-        }
     }
 }

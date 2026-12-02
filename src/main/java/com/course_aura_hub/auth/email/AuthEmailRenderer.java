@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.util.HtmlUtils;
 
 import java.time.Duration;
+import java.time.Instant;
 
 /**
  * Renders {@link AuthEmail} variants into plain-text and HTML bodies. All user-supplied values
@@ -80,7 +81,16 @@ public class AuthEmailRenderer {
         html.append("<p>").append(HtmlUtils.htmlEscape(outro)).append("</p>")
                 .append("<p>— ").append(HtmlUtils.htmlEscape(mailProperties.fromName())).append("</p></div>");
 
-        return new EmailMessage(email.to(), subject, text.toString(), html.toString());
+        return new EmailMessage(email.to(), subject, text.toString(), html.toString(), expiresAt(email));
+    }
+
+    /** A code or reset link is useless once it expires, so the outbox drops the email rather than send it late. */
+    private static Instant expiresAt(AuthEmail email) {
+        return switch (email) {
+            case AuthEmail.VerificationCode e -> Instant.now().plus(e.validFor());
+            case AuthEmail.PasswordReset e -> Instant.now().plus(e.validFor());
+            default -> null;
+        };
     }
 
     private static String describe(Duration duration) {

@@ -42,8 +42,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -200,7 +198,8 @@ public class OrganizationServiceImpl implements OrganizationService {
                 .expiresAt(Instant.now().plus(INVITE_VALIDITY))
                 .build());
         String link = UriComponentsBuilder.fromUriString(inviteUrl).queryParam("token", token).build().toUriString();
-        afterCommit(() -> sendInvite(email, organization.getName(), link));
+        // Queued in this transaction: the outbox sends it once the invite commits
+        sendInvite(email, organization.getName(), link, invite.getExpiresAt());
         log.info("Organization invite created organizationId={} inviteId={}", organization.getId(), invite.getId());
         return new OrganizationDtos.Invite(invite.getId(), email, role.name().toLowerCase(Locale.ROOT), invite.getExpiresAt(), link);
     }
@@ -359,7 +358,7 @@ public class OrganizationServiceImpl implements OrganizationService {
         return organizationRepository.findBySlug(slug).orElseThrow(() -> ResourceNotFoundException.of("Organization", slug));
     }
 
-    private void sendInvite(String email, String organizationName, String link) {
+    private void sendInvite(String email, String organizationName, String link, Instant expiresAt) {
         String text = "You've been invited to join " + organizationName + " on CourseAuraHub.\n\n"
                 + "Sign in or create an account with this email address, then open this link to join:\n" + link
                 + "\n\nThe invitation expires in 14 days.";
@@ -368,24 +367,12 @@ public class OrganizationServiceImpl implements OrganizationService {
                 + "<a href=\"" + org.springframework.web.util.HtmlUtils.htmlEscape(link) + "\">join the organization</a>.</p>"
                 + "<p>The invitation expires in 14 days.</p>";
         try {
-            emailSender.send(new EmailMessage(email, "Join " + organizationName + " on CourseAuraHub", text, html));
+            emailSender.send(new EmailMessage(email, "Join " + organizationName + " on CourseAuraHub", text, html, expiresAt));
         } catch (EmailDeliveryException ex) {
             log.warn("Organization invite email not delivered");
         }
     }
 
-    private static void afterCommit(Runnable action) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    action.run();
-                }
-            });
-        } else {
-            action.run();
-        }
-    }
 
     private String uniqueSlug(String name) {
         String base = name.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9\\s-]", "")

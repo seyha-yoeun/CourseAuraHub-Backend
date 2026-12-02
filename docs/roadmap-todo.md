@@ -18,7 +18,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 - [x] **Shared rate limits across servers** (M, P0) — done in `feat/shared-rate-limits`
   `auth/config/RateLimitingFilter.java` keeps buckets in memory on each server, so 3 servers allow 3× the login attempts.
   Store the buckets in Postgres (bucket4j's JDBC proxy manager) so every server counts the same attempts.
-- [ ] **Email outbox with retries** (M, P0)
+- [x] **Email outbox with retries** (M, P0) — done in `feat/email-outbox`
   `common/email/SmtpEmailSender.java` logs and drops an email when SMTP fails, verification and password resets included.
   Save each email to an `email_outbox` table in the same transaction, and send it from a job that retries with
   growing delays. Mark it failed after N tries and show failures to admins.
