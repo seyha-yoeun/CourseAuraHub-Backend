@@ -18,4 +18,8 @@ COPY --from=builder /app/target/*.jar app.jar
 RUN chown -R appuser:appgroup /app
 USER appuser
 EXPOSE 8080
+# 8081 is the management port (health checks, metrics): reachable inside the container and by the platform's
+# private network, never published to the internet
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+    CMD wget -q -O /dev/null "http://localhost:${MANAGEMENT_PORT:-8081}/actuator/health/liveness" || exit 1
 ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]

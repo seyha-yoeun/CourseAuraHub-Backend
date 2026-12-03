@@ -68,6 +68,8 @@ class DemoDataSeedIntegrationTest {
         registry.add("app.demo-data.password", () -> PASSWORD);
         registry.add("app.mail.outbox.poll-interval", () -> "PT1H");
         registry.add("server.shutdown", () -> "immediate");
+        // A random management port per context: many cached contexts (or a running app on 8081) never collide
+        registry.add("management.server.port", () -> "0");
         registry.add("spring.lifecycle.timeout-per-shutdown-phase", () -> "2s");
     }
 

@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -68,6 +69,7 @@ public class SecurityConfig {
     private final PasswordEncoder passwordEncoder;
     private final CookieProperties cookieProperties;
     private final CorsProperties corsProperties;
+    private final Environment environment;
 
     // Self-contained Jackson ObjectMapper instance to avoid early initialization circularities
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
@@ -98,6 +100,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // A stream was authorized when it opened; JwtAuthFilter does not run again when it closes
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+                        // Health checks and metrics, only on the private management port (never the API port)
+                        .requestMatchers(managementPortRequest()).permitAll()
                         // Public Auth Endpoints & OAuth2 Authorization Endpoints
                         .requestMatchers(PUBLIC_AUTH_ENDPOINTS).permitAll()
                         .requestMatchers(
@@ -268,6 +272,18 @@ public class SecurityConfig {
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             ApiResponse<Void> apiResponse = ApiResponse.error("Access denied: You do not have permission to access this resource");
             response.getWriter().write(objectMapper.writeValueAsString(apiResponse));
+        };
+    }
+
+    /**
+     * A request that arrived on the management port, where only Actuator (health, metrics) is served. Matching the
+     * port rather than /actuator paths means a misconfiguration that put Actuator on the API port would leave it
+     * locked, not public. The port is read per request: with port 0 (tests) it is only known once the server runs.
+     */
+    private RequestMatcher managementPortRequest() {
+        return request -> {
+            String port = environment.getProperty("local.management.port");
+            return port != null && Integer.parseInt(port) == request.getLocalPort();
         };
     }
 }

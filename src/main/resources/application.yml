@@ -87,6 +87,32 @@ spring:
             client-name: Facebook
 
 
+# Health checks and metrics, on their own port: keep it off the public internet (only the platform's health checks
+# and Prometheus reach it). Nothing from Actuator is served on the API port.
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      # /actuator/health/liveness (is the process alive) and /actuator/health/readiness (can it take traffic)
+      probes:
+        enabled: true
+      show-details: never
+      show-components: always
+      group:
+        # Only what every request needs: storage and mail problems hurt some features, not all of them
+        readiness:
+          include: readinessState,db
+  health:
+    # The email outbox rides out mail server outages, so SMTP never makes the app unhealthy
+    mail:
+      enabled: false
+  # The application tag and request latency histograms are set in common/metrics/MetricsConfig
+
 jwt:
   # Required. At least 32 random bytes, e.g. `openssl rand -base64 48`. Startup fails if missing or weak.
   secret: ${JWT_SECRET:}

@@ -6,6 +6,7 @@ import com.course_aura_hub.common.email.outbox.config.EmailOutboxProperties;
 import com.course_aura_hub.common.email.outbox.dto.EmailOutboxDtos;
 import com.course_aura_hub.common.exception.BusinessRuleException;
 import com.course_aura_hub.common.exception.ResourceNotFoundException;
+import io.micrometer.core.instrument.Metrics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -201,16 +202,19 @@ public class EmailOutboxServiceImpl implements EmailOutboxService {
     private void attempt(Claimed email) {
         if (email.expired()) {
             finish(email.id(), "EXPIRED", null);
+            countOutcome("expired");
             log.info("Email {} expired before it could be delivered", email.id());
             return;
         }
         try {
             transport.send(new EmailMessage(email.to(), email.subject(), email.textBody(), email.htmlBody(), email.expiresAt()));
             finish(email.id(), "SENT", null);
+            countOutcome("sent");
         } catch (RuntimeException ex) {
             String error = errorKind(ex);
             if (email.attempts() >= properties.maxAttempts()) {
                 finish(email.id(), "FAILED", error);
+                countOutcome("failed");
                 log.warn("Email {} failed after {} attempts cause={}", email.id(), email.attempts(), error);
             } else {
                 Duration wait = properties.retryDelays().get(email.attempts() - 1);
@@ -220,6 +224,7 @@ public class EmailOutboxServiceImpl implements EmailOutboxService {
                         where id = :id
                         """, new MapSqlParameterSource("id", email.id()).addValue("waitSeconds", wait.toSeconds())
                         .addValue("error", error)));
+                countOutcome("retry");
                 log.info("Email {} attempt {} failed, retrying in {} cause={}", email.id(), email.attempts(), wait, error);
             }
         }
@@ -240,6 +245,11 @@ public class EmailOutboxServiceImpl implements EmailOutboxService {
                     updated_at = now()
                 where id = :id
                 """, new MapSqlParameterSource("id", id).addValue("status", status).addValue("error", error)));
+    }
+
+    /** email_outbox_deliveries_total{outcome=sent|retry|failed|expired} in Prometheus. */
+    private static void countOutcome(String outcome) {
+        Metrics.counter("email.outbox.deliveries", "outcome", outcome).increment();
     }
 
     /** The kind of failure only: provider messages can echo addresses and server details. */

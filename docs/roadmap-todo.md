@@ -22,7 +22,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   `common/email/SmtpEmailSender.java` logs and drops an email when SMTP fails, verification and password resets included.
   Save each email to an `email_outbox` table in the same transaction, and send it from a job that retries with
   growing delays. Mark it failed after N tries and show failures to admins.
-- [ ] **Health checks and metrics** (S, P0)
+- [x] **Health checks and metrics** (S, P0) — done in `feat/health-metrics`
   Add Spring Boot Actuator:
   - liveness and readiness checks (database, object storage, SMTP)
   - Prometheus metrics
