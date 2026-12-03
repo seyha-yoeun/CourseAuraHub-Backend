@@ -56,7 +56,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 - [ ] **Data retention jobs** (S, P1)
   Delete or anonymize old rows after a set time: notifications (e.g. 12 months), auth audit events, chat presence,
   expired one-time tokens, failed uploads. The periods are configurable.
-- [ ] **Admin page for scheduled jobs** (S, P2)
+- [x] **Admin page for scheduled jobs** (S, P2) — done as the admin System status page (`feat/admin-system-status`); "run now" left for later
   For each scheduled job: last run, how long it took, its last error, and a "run now" button (only with the cluster
   lock held).
 

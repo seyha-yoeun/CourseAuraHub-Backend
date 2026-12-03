@@ -6,6 +6,8 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -28,6 +30,11 @@ public class CircuitBreakers {
     /** The defaults (5 outages, open for 30 seconds), for code built outside Spring such as unit tests. */
     public static CircuitBreakers withDefaults() {
         return new CircuitBreakers(new CircuitBreakerProperties(5, Duration.ofSeconds(30)));
+    }
+
+    /** Every breaker created so far, by name (a service gets one the first time it's called). */
+    public List<CircuitBreaker> all() {
+        return breakers.values().stream().sorted(Comparator.comparing(CircuitBreaker::name)).toList();
     }
 
     public CircuitBreaker get(String name) {

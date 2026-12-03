@@ -58,7 +58,7 @@ docker compose -f infrastructure/docker-compose.yaml --env-file .env up -d   # P
 | `payout` | Instructor earnings from sales of courses they own, payout requests and admin review, per-course revenue share | `/api/v1/instructor/earnings`, `/api/v1/instructor/payouts`, `/api/v1/admin/payouts`, `/api/v1/admin/courses/{slug}/revenue-share` |
 | `privacy` | Personal data export and self-service account deletion | `/api/v1/me/data-export`, `/api/v1/me/account/deletion` |
 | `chat` | Direct messages, course channels, private groups (owner/admins/invites), support chat; REST plus STOMP over WebSocket | `/api/v1/me/chat/**`, `/api/v1/admin/chat/**` (ADMIN), WebSocket `/ws/chat` |
-| `common` | `ApiResponse`, shared exceptions + `DomainExceptionHandler`, `SecurityUtils`, `DisplayNames`, `cluster/ClusterMessageBus` (Postgres LISTEN/NOTIFY between instances), `ratelimit/SharedRateLimiter` (rate limits shared by every instance), `email/outbox` (queued email with retries; `/api/v1/admin/emails`, ADMIN) | — |
+| `common` | `ApiResponse`, shared exceptions + `DomainExceptionHandler`, `SecurityUtils`, `DisplayNames`, `cluster/ClusterMessageBus` (Postgres LISTEN/NOTIFY between instances), `ratelimit/SharedRateLimiter` (rate limits shared by every instance), `email/outbox` (queued email with retries; `/api/v1/admin/emails`, ADMIN), `status` (admin System status: `/api/v1/admin/system-status`) | — |
 | `config` | Demo data seeder, domain config properties | — |
 
 ## Gotchas
