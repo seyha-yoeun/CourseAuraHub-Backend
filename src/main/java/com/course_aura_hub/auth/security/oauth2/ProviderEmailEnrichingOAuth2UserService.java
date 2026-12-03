@@ -3,6 +3,8 @@ package com.course_aura_hub.auth.security.oauth2;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
@@ -11,7 +13,10 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestTemplate;
 
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,12 +34,30 @@ public class ProviderEmailEnrichingOAuth2UserService implements OAuth2UserServic
     public static final String VERIFIED_EMAIL_ATTRIBUTE = "verified_email";
     public static final String EMAIL_VERIFIED_ATTRIBUTE = "email_verified";
     private static final String GITHUB_EMAILS_URL = "https://api.github.com/user/emails";
+    // A provider that hangs must not hold a sign-in thread for ever (the defaults have no read timeout)
+    private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     private final OAuth2UserService<OAuth2UserRequest, OAuth2User> delegate;
     private final RestClient restClient;
 
     public ProviderEmailEnrichingOAuth2UserService() {
-        this(new DefaultOAuth2UserService(), RestClient.create());
+        this(timedUserInfoService(), RestClient.builder().requestFactory(timedRequestFactory()).build());
+    }
+
+    /** Spring's user-info loader with timeouts, keeping its OAuth2 error handling. */
+    private static DefaultOAuth2UserService timedUserInfoService() {
+        RestTemplate restTemplate = new RestTemplate(timedRequestFactory());
+        restTemplate.setErrorHandler(new OAuth2ErrorResponseErrorHandler());
+        DefaultOAuth2UserService service = new DefaultOAuth2UserService();
+        service.setRestOperations(restTemplate);
+        return service;
+    }
+
+    private static JdkClientHttpRequestFactory timedRequestFactory() {
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(TIMEOUT).build());
+        factory.setReadTimeout(TIMEOUT);
+        return factory;
     }
 
     ProviderEmailEnrichingOAuth2UserService(OAuth2UserService<OAuth2UserRequest, OAuth2User> delegate, RestClient restClient) {

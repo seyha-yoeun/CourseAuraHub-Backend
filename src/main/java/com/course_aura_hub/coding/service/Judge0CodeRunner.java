@@ -2,6 +2,8 @@ package com.course_aura_hub.coding.service;
 
 import com.course_aura_hub.coding.config.CodingProperties;
 import com.course_aura_hub.common.exception.ServiceUnavailableException;
+import com.course_aura_hub.common.resilience.CircuitBreaker;
+import com.course_aura_hub.common.resilience.CircuitBreakers;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -32,8 +34,12 @@ public class Judge0CodeRunner implements CodeRunner {
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
 
-    public Judge0CodeRunner(CodingProperties properties) {
+    // While Judge0 keeps failing, runs fail at once instead of each waiting out the timeout
+    private final CircuitBreaker breaker;
+
+    public Judge0CodeRunner(CodingProperties properties, CircuitBreakers breakers) {
         this.properties = properties;
+        this.breaker = breakers.get("code-runner");
     }
 
     @Override
@@ -41,6 +47,13 @@ public class Judge0CodeRunner implements CodeRunner {
         if (!properties.isConfigured()) {
             throw new ServiceUnavailableException("Running code is not available right now");
         }
+        // An interrupted run isn't Judge0's fault, so it doesn't count against it
+        return breaker.call(() -> submit(languageId, code, stdin, timeLimitSeconds, memoryLimitMb),
+                ex -> ex instanceof ServiceUnavailableException && !(ex.getCause() instanceof InterruptedException),
+                "The code runner is busy right now. Please try again in a minute.");
+    }
+
+    private RunOutcome submit(int languageId, String code, String stdin, BigDecimal timeLimitSeconds, int memoryLimitMb) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("language_id", languageId);
         body.put("source_code", encode(code));

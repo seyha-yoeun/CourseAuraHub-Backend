@@ -15,6 +15,11 @@ public class AssistantConfig {
     @Bean
     @ConditionalOnExpression("'${app.assistant.api-key:}' != ''")
     public AnthropicClient anthropicClient(AssistantProperties properties) {
-        return AnthropicOkHttpClient.builder().apiKey(properties.apiKey()).build();
+        // The SDK waits up to 10 minutes by default; an answer that slow is no use to a learner
+        return AnthropicOkHttpClient.builder()
+                .apiKey(properties.apiKey())
+                .timeout(properties.timeout())
+                .maxRetries(properties.maxRetries())
+                .build();
     }
 }

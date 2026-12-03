@@ -2,6 +2,8 @@ package com.course_aura_hub.assistant.service;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.core.http.StreamResponse;
+import com.anthropic.errors.AnthropicIoException;
+import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.helpers.BetaMessageAccumulator;
 import com.anthropic.models.beta.AnthropicBeta;
 import com.anthropic.models.beta.messages.BetaCacheControlEphemeral;
@@ -13,6 +15,8 @@ import com.anthropic.models.beta.messages.MessageCreateParams;
 import com.anthropic.models.beta.messages.StructuredMessageCreateParams;
 import com.course_aura_hub.assistant.config.AssistantProperties;
 import com.course_aura_hub.common.exception.ServiceUnavailableException;
+import com.course_aura_hub.common.resilience.CircuitBreaker;
+import com.course_aura_hub.common.resilience.CircuitBreakers;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -31,10 +35,15 @@ public class ClaudeGateway {
 
     private final ObjectProvider<AnthropicClient> client;
     private final AssistantProperties properties;
+    // While the API keeps failing or throttling us, requests fail at once with a clear message
+    private final CircuitBreaker breaker;
 
-    public ClaudeGateway(ObjectProvider<AnthropicClient> client, AssistantProperties properties) {
+    private static final String BUSY = "The study assistant is busy right now. Please try again in a minute.";
+
+    public ClaudeGateway(ObjectProvider<AnthropicClient> client, AssistantProperties properties, CircuitBreakers breakers) {
         this.client = client;
         this.properties = properties;
+        this.breaker = breakers.get("assistant");
     }
 
     /** One earlier turn of the conversation. */
@@ -51,6 +60,10 @@ public class ClaudeGateway {
 
     /** Streams an answer, handing each piece of text to {@code onText} as it arrives. */
     public Answer streamAnswer(String system, List<Turn> turns, Consumer<String> onText) {
+        return breaker.call(() -> stream(system, turns, onText), ClaudeGateway::isOutage, BUSY);
+    }
+
+    private Answer stream(String system, List<Turn> turns, Consumer<String> onText) {
         MessageCreateParams.Builder params = base(system, properties.maxAnswerTokens())
                 .outputConfig(BetaOutputConfig.builder()
                         .effort(BetaOutputConfig.Effort.of(properties.chatEffort().toLowerCase(Locale.ROOT)))
@@ -74,7 +87,9 @@ public class ClaudeGateway {
 
     /** A complete answer at once, for short jobs such as a summary. */
     public Answer complete(String system, String prompt, long maxTokens) {
-        BetaMessage message = client().beta().messages().create(base(system, maxTokens).addUserMessage(prompt).build());
+        BetaMessage message = breaker.call(
+                () -> client().beta().messages().create(base(system, maxTokens).addUserMessage(prompt).build()),
+                ClaudeGateway::isOutage, BUSY);
         return toAnswer(message);
     }
 
@@ -84,11 +99,18 @@ public class ClaudeGateway {
                 .outputConfig(QuizDraftOutput.class)
                 .addUserMessage(prompt)
                 .build();
-        return client().beta().messages().create(params).content().stream()
+        return breaker.call(() -> client().beta().messages().create(params), ClaudeGateway::isOutage, BUSY)
+                .content().stream()
                 .flatMap(block -> block.text().stream())
                 .map(typed -> typed.text())
                 .findFirst()
                 .orElse(null);
+    }
+
+    /** No connection, a server error or overload (5xx), or throttling (429); a bad request is not an outage. */
+    private static boolean isOutage(RuntimeException ex) {
+        return ex instanceof AnthropicIoException
+                || ex instanceof AnthropicServiceException service && (service.statusCode() >= 500 || service.statusCode() == 429);
     }
 
     private MessageCreateParams.Builder base(String system, long maxTokens) {

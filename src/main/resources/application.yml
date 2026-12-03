@@ -120,6 +120,14 @@ jwt:
   refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:604800000}
 
 app:
+  resilience:
+    # Every outside service (storage, mail, Judge0, Anthropic, Telegram, each push service) has a circuit breaker:
+    # after this many outages in a row (no connection, timeout, 5xx, throttling) calls fail at once for open-for,
+    # then one trial call decides. State: circuit_breaker_open{name} in Prometheus.
+    circuit-breaker:
+      failure-threshold: ${CIRCUIT_BREAKER_FAILURE_THRESHOLD:5}
+      open-for: ${CIRCUIT_BREAKER_OPEN_FOR:30s}
+
   coding:
     # Coding exercises run learners' code on a Judge0 CE server, never on this one. Empty URL turns running off.
     judge0-url: ${CODING_JUDGE0_URL:}
@@ -285,6 +293,9 @@ app:
   assistant:
     # AI study assistant (Anthropic API). Empty key turns it off. Learner names and emails are never sent.
     api-key: ${ANTHROPIC_API_KEY:}
+    # Longest wait for one API request (streamed answers included) and the SDK's retries of a failed one
+    timeout: ${ASSISTANT_TIMEOUT:2m}
+    max-retries: ${ASSISTANT_MAX_RETRIES:2}
     model: ${ASSISTANT_MODEL:claude-opus-5-5}
     # Effort for answers: low suits chat; raise it for deeper answers at more cost
     chat-effort: ${ASSISTANT_CHAT_EFFORT:low}

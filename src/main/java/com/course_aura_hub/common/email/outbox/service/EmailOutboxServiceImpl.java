@@ -6,9 +6,12 @@ import com.course_aura_hub.common.email.outbox.config.EmailOutboxProperties;
 import com.course_aura_hub.common.email.outbox.dto.EmailOutboxDtos;
 import com.course_aura_hub.common.exception.BusinessRuleException;
 import com.course_aura_hub.common.exception.ResourceNotFoundException;
+import com.course_aura_hub.common.resilience.CircuitBreaker;
+import com.course_aura_hub.common.resilience.CircuitBreakers;
 import io.micrometer.core.instrument.Metrics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.mail.MailAuthenticationException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -19,6 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.IOException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -77,12 +81,15 @@ public class EmailOutboxServiceImpl implements EmailOutboxService {
     private final EmailTransport transport;
     private final EmailOutboxProperties properties;
     private final TransactionTemplate newTransaction;
+    // While the mail server is down, emails aren't claimed at all, so their retries aren't used up on an outage
+    private final CircuitBreaker mailBreaker;
 
     public EmailOutboxServiceImpl(NamedParameterJdbcTemplate jdbc, EmailTransport transport, EmailOutboxProperties properties,
-                                  PlatformTransactionManager transactionManager) {
+                                  PlatformTransactionManager transactionManager, CircuitBreakers breakers) {
         this.jdbc = jdbc;
         this.transport = transport;
         this.properties = properties;
+        this.mailBreaker = breakers.get("mail");
         this.newTransaction = new TransactionTemplate(transactionManager);
         this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -105,6 +112,9 @@ public class EmailOutboxServiceImpl implements EmailOutboxService {
     public int deliverDue() {
         int attempted = 0;
         for (int round = 0; round < MAX_ROUNDS; round++) {
+            if (mailBreaker.isOpen()) {
+                break;
+            }
             List<Claimed> batch = newTransaction.execute(status -> jdbc.query(CLAIM_DUE, new MapSqlParameterSource()
                     .addValue("leaseSeconds", properties.lease().toSeconds())
                     .addValue("batch", properties.batchSize()), CLAIMED));
@@ -187,6 +197,10 @@ public class EmailOutboxServiceImpl implements EmailOutboxService {
     }
 
     private void deliverNow(long id) {
+        if (mailBreaker.isOpen()) {
+            // Left due: the outbox job sends it once the mail server answers again
+            return;
+        }
         try {
             List<Claimed> claimed = newTransaction.execute(status -> jdbc.query(CLAIM_ONE, new MapSqlParameterSource("id", id)
                     .addValue("leaseSeconds", properties.lease().toSeconds()), CLAIMED));
@@ -206,11 +220,22 @@ public class EmailOutboxServiceImpl implements EmailOutboxService {
             log.info("Email {} expired before it could be delivered", email.id());
             return;
         }
+        if (!mailBreaker.tryAcquire()) {
+            // The circuit opened after this email was claimed: give the attempt back for when it closes
+            release(email.id());
+            return;
+        }
         try {
             transport.send(new EmailMessage(email.to(), email.subject(), email.textBody(), email.htmlBody(), email.expiresAt()));
+            mailBreaker.recordSuccess();
             finish(email.id(), "SENT", null);
             countOutcome("sent");
         } catch (RuntimeException ex) {
+            if (isMailOutage(ex)) {
+                mailBreaker.recordFailure();
+            } else {
+                mailBreaker.recordSuccess();
+            }
             String error = errorKind(ex);
             if (email.attempts() >= properties.maxAttempts()) {
                 finish(email.id(), "FAILED", error);
@@ -245,6 +270,28 @@ public class EmailOutboxServiceImpl implements EmailOutboxService {
                     updated_at = now()
                 where id = :id
                 """, new MapSqlParameterSource("id", id).addValue("status", status).addValue("error", error)));
+    }
+
+    /** Un-claims an email (its attempt didn't happen), due again once the mail circuit may have closed. */
+    private void release(long id) {
+        newTransaction.executeWithoutResult(status -> jdbc.update("""
+                update email_outbox set attempts = greatest(attempts - 1, 0),
+                                        next_attempt_at = now() + make_interval(secs => :waitSeconds), updated_at = now()
+                where id = :id
+                """, new MapSqlParameterSource("id", id).addValue("waitSeconds", mailBreaker.openFor().toSeconds())));
+    }
+
+    /**
+     * The mail server itself is out (no connection, a timeout, refused login), as opposed to one email being
+     * refused, which says nothing about the next.
+     */
+    private static boolean isMailOutage(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+            if (cause instanceof IOException || cause instanceof MailAuthenticationException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** email_outbox_deliveries_total{outcome=sent|retry|failed|expired} in Prometheus. */

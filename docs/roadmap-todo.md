@@ -35,7 +35,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 - [ ] **Scan uploads for malware** (M, P0)
   ClamAV container: a file only reaches READY after a clean scan. This covers chat files, assignment submissions and
   top-up receipts. Infected files are deleted and the uploader is told.
-- [ ] **Timeouts and circuit breakers for outside services** (S, P0)
+- [x] **Timeouts and circuit breakers for outside services** (S, P0) — done in `feat/outbound-timeouts` (in-house breaker, no Resilience4j)
   Resilience4j around S3, SMTP, Judge0, Anthropic and Telegram, so one slow service can't use up all the request threads.
 - [ ] **Idempotency keys for money actions** (S, P0)
   An `Idempotency-Key` header on checkout, top-up, refund request and payout request; a repeated request returns the

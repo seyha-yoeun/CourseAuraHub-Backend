@@ -1,5 +1,7 @@
 package com.course_aura_hub.telegram.client;
 
+import com.course_aura_hub.common.resilience.CircuitBreaker;
+import com.course_aura_hub.common.resilience.CircuitBreakers;
 import com.course_aura_hub.telegram.config.TelegramProperties;
 import com.course_aura_hub.telegram.dto.TelegramUpdate;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -31,9 +33,12 @@ public class TelegramClient {
 
     private final TelegramProperties properties;
     private final RestClient restClient;
+    // While Telegram keeps failing, sends fail at once (as a TelegramException, like any other failure)
+    private final CircuitBreaker breaker;
 
-    public TelegramClient(TelegramProperties properties) {
+    public TelegramClient(TelegramProperties properties, CircuitBreakers breakers) {
         this.properties = properties;
+        this.breaker = breakers.get("telegram");
         HttpClient httpClient = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(TIMEOUT);
@@ -87,16 +92,28 @@ public class TelegramClient {
     }
 
     private <T> T post(String method, Object body, Class<T> responseType) {
+        if (!breaker.tryAcquire()) {
+            throw new TelegramException(method + " skipped: Telegram kept failing, retrying shortly", false);
+        }
         try {
-            return restClient.post()
+            T result = restClient.post()
                     .uri(API, properties.botToken(), method)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
                     .body(responseType);
+            breaker.recordSuccess();
+            return result;
         } catch (RestClientResponseException ex) {
+            // A 5xx or throttling is an outage; 4xx answers (a blocked bot, a bad chat) are not
+            if (ex.getStatusCode().is5xxServerError() || ex.getStatusCode().value() == 429) {
+                breaker.recordFailure();
+            } else {
+                breaker.recordSuccess();
+            }
             throw failure(method, ex.getStatusCode());
         } catch (RestClientException ex) {
+            breaker.recordFailure();
             throw new TelegramException(method + " failed: " + ex.getClass().getSimpleName(), false);
         }
     }
