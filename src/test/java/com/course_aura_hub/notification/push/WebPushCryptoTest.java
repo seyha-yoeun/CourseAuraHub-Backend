@@ -1,5 +1,6 @@
 package com.course_aura_hub.notification.push;
 
+import com.course_aura_hub.common.resilience.CircuitBreakers;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.Test;
@@ -52,7 +53,7 @@ class WebPushCryptoTest {
         String publicKey = WebPushCrypto.encode(WebPushCrypto.encodePublicKey((ECPublicKey) vapid.getPublic()));
         String privateKey = WebPushCrypto.encode(scalar((ECPrivateKey) vapid.getPrivate()));
         WebPushClient client = new WebPushClient(new WebPushProperties(publicKey, privateKey, "mailto:ops@example.com",
-                60, List.of("push.example.com")));
+                60, List.of("push.example.com")), CircuitBreakers.withDefaults());
 
         String header = client.authorization(URI.create("https://push.example.com/send/abc"));
 

@@ -141,6 +141,31 @@ services:
     networks:
       - logging-network
 
+  # Scrapes the app's metrics from the management port (the app runs on the host: ./mvnw spring-boot:run)
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: course-aura-prometheus
+    profiles: [logging]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    mem_limit: 512m
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - logging-network
+
   grafana:
     image: grafana/grafana:13.2.5
     container_name: course-aura-grafana
@@ -186,6 +211,8 @@ volumes:
   alloy_data:
     driver: local
   grafana_data:
+    driver: local
+  prometheus_data:
     driver: local
 
 networks:

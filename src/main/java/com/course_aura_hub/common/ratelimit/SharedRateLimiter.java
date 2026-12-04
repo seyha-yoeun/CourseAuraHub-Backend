@@ -4,6 +4,7 @@ import com.course_aura_hub.auth.config.RateLimitProperties;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
+import io.micrometer.core.instrument.Metrics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
@@ -99,6 +100,8 @@ public class SharedRateLimiter {
             try {
                 return consumeShared(hashed, capacity, period);
             } catch (DataAccessException ex) {
+                // rate_limit_fallbacks_total in Prometheus: limits counted per instance while the database is out
+                Metrics.counter("rate.limit.fallbacks").increment();
                 warnFallback(ex);
             }
         }

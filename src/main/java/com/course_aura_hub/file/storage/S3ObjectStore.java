@@ -1,10 +1,13 @@
 package com.course_aura_hub.file.storage;
 
 import com.course_aura_hub.common.exception.ServiceUnavailableException;
+import com.course_aura_hub.common.resilience.CircuitBreaker;
+import com.course_aura_hub.common.resilience.CircuitOpenException;
 import com.course_aura_hub.file.config.StorageProperties;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.exception.SdkException;
+import software.amazon.awssdk.core.exception.SdkServiceException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.regions.Region;
@@ -31,8 +34,11 @@ public class S3ObjectStore implements ObjectStore, AutoCloseable {
     private final S3Client client;
     // Signed for the address browsers use, which can differ from the one the backend calls
     private final S3Presigner presigner;
+    // Fails fast while storage keeps failing, instead of every request waiting out the SDK's timeouts
+    private final CircuitBreaker breaker;
 
-    public S3ObjectStore(StorageProperties properties) {
+    public S3ObjectStore(StorageProperties properties, CircuitBreaker breaker) {
+        this.breaker = breaker;
         this.bucket = properties.bucket();
         Region region = Region.of(properties.region());
         StaticCredentialsProvider credentials = StaticCredentialsProvider.create(
@@ -162,10 +168,28 @@ public class S3ObjectStore implements ObjectStore, AutoCloseable {
     }
 
     private <T> T call(Supplier<T> operation) {
-        try {
-            return operation.get();
-        } catch (SdkException ex) {
-            throw new ServiceUnavailableException("File storage is unavailable. Please try again.", ex);
+        if (!breaker.tryAcquire()) {
+            throw new CircuitOpenException(breaker.name(), "File storage is unavailable. Please try again in a minute.");
         }
+        try {
+            T result = operation.get();
+            breaker.recordSuccess();
+            return result;
+        } catch (SdkException ex) {
+            if (isOutage(ex)) {
+                breaker.recordFailure();
+            } else {
+                breaker.recordSuccess();
+            }
+            throw new ServiceUnavailableException("File storage is unavailable. Please try again.", ex);
+        } catch (RuntimeException ex) {
+            breaker.recordSuccess();
+            throw ex;
+        }
+    }
+
+    /** No connection, a timeout or a 5xx; a 4xx such as a missing object is an answer, not an outage. */
+    private static boolean isOutage(SdkException ex) {
+        return !(ex instanceof SdkServiceException service) || service.statusCode() >= 500;
     }
 }

@@ -1,0 +1,11 @@
+# Prometheus scrapes the API's private management port. When the app runs on the host (./mvnw spring-boot:run),
+# host.docker.internal reaches it; in a deployment, point this at each instance's management port instead.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: course-aura-hub
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:8081"]

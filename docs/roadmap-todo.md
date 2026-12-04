@@ -22,7 +22,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   `common/email/SmtpEmailSender.java` logs and drops an email when SMTP fails, verification and password resets included.
   Save each email to an `email_outbox` table in the same transaction, and send it from a job that retries with
   growing delays. Mark it failed after N tries and show failures to admins.
-- [ ] **Health checks and metrics** (S, P0)
+- [x] **Health checks and metrics** (S, P0) — done in `feat/health-metrics`
   Add Spring Boot Actuator:
   - liveness and readiness checks (database, object storage, SMTP)
   - Prometheus metrics
@@ -35,7 +35,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 - [ ] **Scan uploads for malware** (M, P0)
   ClamAV container: a file only reaches READY after a clean scan. This covers chat files, assignment submissions and
   top-up receipts. Infected files are deleted and the uploader is told.
-- [ ] **Timeouts and circuit breakers for outside services** (S, P0)
+- [x] **Timeouts and circuit breakers for outside services** (S, P0) — done in `feat/outbound-timeouts` (in-house breaker, no Resilience4j)
   Resilience4j around S3, SMTP, Judge0, Anthropic and Telegram, so one slow service can't use up all the request threads.
 - [ ] **Idempotency keys for money actions** (S, P0)
   An `Idempotency-Key` header on checkout, top-up, refund request and payout request; a repeated request returns the
@@ -56,7 +56,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 - [ ] **Data retention jobs** (S, P1)
   Delete or anonymize old rows after a set time: notifications (e.g. 12 months), auth audit events, chat presence,
   expired one-time tokens, failed uploads. The periods are configurable.
-- [ ] **Admin page for scheduled jobs** (S, P2)
+- [x] **Admin page for scheduled jobs** (S, P2) — done as the admin System status page (`feat/admin-system-status`); "run now" left for later
   For each scheduled job: last run, how long it took, its last error, and a "run now" button (only with the cluster
   lock held).
 

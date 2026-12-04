@@ -1,5 +1,8 @@
 package com.course_aura_hub.notification.push;
 
+import com.course_aura_hub.common.resilience.CircuitBreaker;
+import com.course_aura_hub.common.resilience.CircuitBreakers;
+
 import io.jsonwebtoken.Jwts;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -28,9 +31,12 @@ public class WebPushClient {
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
     private volatile ECPrivateKey privateKey;
+    // One per push service (endpoints are limited to app.push.allowed-hosts, so the names stay few)
+    private final CircuitBreakers breakers;
 
-    public WebPushClient(WebPushProperties properties) {
+    public WebPushClient(WebPushProperties properties, CircuitBreakers breakers) {
         this.properties = properties;
+        this.breakers = breakers;
     }
 
     /** @return the push service's HTTP status; 404 and 410 mean the subscription is gone */
@@ -46,7 +52,26 @@ public class WebPushClient {
                 .header("Authorization", authorization(endpoint))
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body))
                 .build();
-        return httpClient.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+        CircuitBreaker breaker = breakers.get("web-push:" + endpoint.getHost());
+        if (!breaker.tryAcquire()) {
+            // An IOException, like any network failure: the subscription is kept and nothing else changes
+            throw new IOException("Push service " + endpoint.getHost() + " kept failing; skipped for now");
+        }
+        try {
+            int status = httpClient.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+            if (status >= 500 || status == 429) {
+                breaker.recordFailure();
+            } else {
+                breaker.recordSuccess();
+            }
+            return status;
+        } catch (IOException ex) {
+            breaker.recordFailure();
+            throw ex;
+        } catch (InterruptedException | RuntimeException ex) {
+            breaker.recordSuccess();
+            throw ex;
+        }
     }
 
     /** The VAPID header (RFC 8292): a short-lived ES256 token for this push service's origin, and our public key. */

@@ -58,6 +58,8 @@ public abstract class IntegrationTestBase {
         registry.add("app.mail.outbox.poll-interval", () -> "PT1H");
         // Close open streams at the end instead of waiting 30 seconds per context for them
         registry.add("server.shutdown", () -> "immediate");
+        // A random management port per context: many cached contexts (or a running app on 8081) never collide
+        registry.add("management.server.port", () -> "0");
         registry.add("spring.lifecycle.timeout-per-shutdown-phase", () -> "2s");
     }
 

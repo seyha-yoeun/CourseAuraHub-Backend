@@ -4,6 +4,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
+
 /**
  * The AI study assistant, through the Anthropic API. Off until an API key is set.
  *
@@ -25,7 +27,10 @@ public record AssistantProperties(
         @DefaultValue("100000") long dailyTokenLimit,
         @DefaultValue("6") int requestsPerMinute,
         @DefaultValue("10") int historyMessages,
-        @DefaultValue("150000") int maxSourceChars
+        @DefaultValue("150000") int maxSourceChars,
+        // Longest wait for one API request, streamed answers included, and how often the SDK retries a failure
+        @DefaultValue("2m") Duration timeout,
+        @DefaultValue("2") int maxRetries
 ) {
 
     public boolean isConfigured() {
