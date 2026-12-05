@@ -2,6 +2,7 @@ package com.course_aura_hub.refund.controller;
 
 import com.course_aura_hub.auth.security.AuthUserPrincipal;
 import com.course_aura_hub.common.dto.ApiResponse;
+import com.course_aura_hub.common.idempotency.Idempotent;
 import com.course_aura_hub.refund.dto.RefundDtos;
 import com.course_aura_hub.refund.facade.RefundRequestFacade;
 import com.course_aura_hub.refund.service.RefundRequestService;
@@ -37,6 +38,7 @@ public class RefundRequestController {
         return ResponseEntity.ok(ApiResponse.success(service.eligibility(authentication.getName(), orderNumber)));
     }
 
+    @Idempotent
     @PostMapping("/api/v1/me/orders/{orderNumber}/refund-request")
     @Operation(
             summary = "Ask for a refund",

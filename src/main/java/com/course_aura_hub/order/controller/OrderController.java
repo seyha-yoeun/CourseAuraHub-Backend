@@ -1,6 +1,7 @@
 package com.course_aura_hub.order.controller;
 
 import com.course_aura_hub.common.dto.ApiResponse;
+import com.course_aura_hub.common.idempotency.Idempotent;
 import com.course_aura_hub.order.dto.AdminOrderPageResponse;
 import com.course_aura_hub.order.dto.OrderCreateRequest;
 import com.course_aura_hub.order.dto.OrderResponse;
@@ -36,6 +37,7 @@ public class OrderController {
     private final CheckoutFacade checkoutFacade;
     private final OrderService orderService;
 
+    @Idempotent
     @PostMapping("/api/v1/me/orders")
     @PreAuthorize("isAuthenticated()")
     @Operation(
@@ -112,6 +114,7 @@ public class OrderController {
         return ResponseEntity.ok(ApiResponse.success(orderService.findAll(status, page, size)));
     }
 
+    @Idempotent
     @PostMapping("/api/v1/admin/orders/{orderNumber}/refund")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(

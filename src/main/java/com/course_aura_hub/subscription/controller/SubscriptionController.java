@@ -1,6 +1,7 @@
 package com.course_aura_hub.subscription.controller;
 
 import com.course_aura_hub.common.dto.ApiResponse;
+import com.course_aura_hub.common.idempotency.Idempotent;
 import com.course_aura_hub.subscription.dto.SubscriptionDtos;
 import com.course_aura_hub.subscription.facade.SubscriptionFacade;
 import com.course_aura_hub.subscription.service.SubscriptionService;
@@ -38,6 +39,7 @@ public class SubscriptionController {
         return ResponseEntity.ok(ApiResponse.success(subscriptionService.activePlans()));
     }
 
+    @Idempotent
     @PostMapping("/api/v1/me/subscription")
     @Operation(summary = "Subscribe", description = "paymentMethod member_card charges the card at once; online "
             + "returns a checkoutUrl. One subscription at a time; an unpaid sign-up is replaced.")
@@ -53,6 +55,7 @@ public class SubscriptionController {
         return ResponseEntity.ok(ApiResponse.success(subscriptionService.mine(authentication.getName())));
     }
 
+    @Idempotent
     @PostMapping("/api/v1/me/subscription/pay")
     @Operation(summary = "Pay what my subscription owes", description = "For a renewal that is due, for example "
             + "after topping up a member card.")

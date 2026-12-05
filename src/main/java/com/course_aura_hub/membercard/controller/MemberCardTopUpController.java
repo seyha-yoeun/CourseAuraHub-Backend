@@ -2,6 +2,7 @@ package com.course_aura_hub.membercard.controller;
 
 import com.course_aura_hub.auth.security.AuthUserPrincipal;
 import com.course_aura_hub.common.dto.ApiResponse;
+import com.course_aura_hub.common.idempotency.Idempotent;
 import com.course_aura_hub.membercard.dto.MemberCardReportResponse;
 import com.course_aura_hub.membercard.dto.MemberCardReviewRequest;
 import com.course_aura_hub.membercard.dto.MemberCardTopUpCreateRequest;
@@ -33,6 +34,7 @@ public class MemberCardTopUpController {
 
     private final MemberCardTopUpService topUpService;
 
+    @Idempotent
     @PostMapping("/api/v1/me/member-card/top-ups")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Request a top-up", description = "One request can wait at a time. No money moves until approval.")
