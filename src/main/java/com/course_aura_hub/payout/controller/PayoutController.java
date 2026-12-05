@@ -2,6 +2,7 @@ package com.course_aura_hub.payout.controller;
 
 import com.course_aura_hub.auth.security.AuthUserPrincipal;
 import com.course_aura_hub.common.dto.ApiResponse;
+import com.course_aura_hub.common.idempotency.Idempotent;
 import com.course_aura_hub.common.security.Actor;
 import com.course_aura_hub.payout.dto.PayoutDtos;
 import com.course_aura_hub.payout.service.PayoutService;
@@ -46,6 +47,7 @@ public class PayoutController {
         return ResponseEntity.ok(ApiResponse.success(payoutService.findEarnings(Actor.of(user), status, page, size)));
     }
 
+    @Idempotent
     @PostMapping("/api/v1/instructor/payouts")
     @PreAuthorize(STAFF)
     @Operation(summary = "Request a payout", description = "Claims everything available. One payout at a time, "
@@ -79,6 +81,7 @@ public class PayoutController {
         return ResponseEntity.ok(ApiResponse.success(payoutService.findForAdmin(status, page, size)));
     }
 
+    @Idempotent
     @PostMapping("/api/v1/admin/payouts/{id}/approve")
     @PreAuthorize(ADMIN)
     @Operation(summary = "Approve a payout", description = "Admin-only. Not your own.")
@@ -104,6 +107,7 @@ public class PayoutController {
                 payoutService.reject(id, admin.getUserId(), request.note())));
     }
 
+    @Idempotent
     @PostMapping("/api/v1/admin/payouts/{id}/mark-paid")
     @PreAuthorize(ADMIN)
     @Operation(summary = "Mark a payout paid", description = "Admin-only. Record the transfer after sending the money.")

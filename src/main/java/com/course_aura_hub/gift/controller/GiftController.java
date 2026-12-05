@@ -2,6 +2,7 @@ package com.course_aura_hub.gift.controller;
 
 import com.course_aura_hub.auth.security.AuthUserPrincipal;
 import com.course_aura_hub.common.dto.ApiResponse;
+import com.course_aura_hub.common.idempotency.Idempotent;
 import com.course_aura_hub.gift.dto.GiftDtos;
 import com.course_aura_hub.gift.service.GiftService;
 import com.course_aura_hub.order.dto.OrderResponse;
@@ -32,6 +33,7 @@ public class GiftController {
 
     private final GiftService giftService;
 
+    @Idempotent
     @PostMapping("/api/v1/me/gifts")
     @Operation(
             summary = "Give a course",
@@ -54,6 +56,7 @@ public class GiftController {
         return ResponseEntity.ok(ApiResponse.success("Course unlocked", giftService.redeem(authentication.getName(), request.code())));
     }
 
+    @Idempotent
     @PostMapping("/api/v1/admin/access-codes")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Issue access codes", description = "Admin-only. Up to 500 per batch. The full codes are returned only in this response.")

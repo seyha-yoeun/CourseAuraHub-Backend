@@ -2,6 +2,7 @@ package com.course_aura_hub.membercard.controller;
 
 import com.course_aura_hub.auth.security.AuthUserPrincipal;
 import com.course_aura_hub.common.dto.ApiResponse;
+import com.course_aura_hub.common.idempotency.Idempotent;
 import com.course_aura_hub.membercard.dto.MemberCardAdjustmentRequest;
 import com.course_aura_hub.membercard.dto.MemberCardApplicationPageResponse;
 import com.course_aura_hub.membercard.dto.MemberCardApplicationRequest;
@@ -178,6 +179,7 @@ public class MemberCardController {
                 memberCardService.setStatus(id, admin.getUserId(), request.status())));
     }
 
+    @Idempotent
     @PostMapping("/api/v1/admin/member-cards/{id}/adjustments")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(

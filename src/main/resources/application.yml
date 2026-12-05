@@ -120,6 +120,14 @@ jwt:
   refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:604800000}
 
 app:
+  idempotency:
+    # Money endpoints accept an Idempotency-Key header: a repeat with the same key and body gets the first response
+    ttl: ${IDEMPOTENCY_TTL:24h}
+    # A first request still unfinished after this counts as lost, and a retry may run it again
+    in-progress-timeout: ${IDEMPOTENCY_IN_PROGRESS_TIMEOUT:10m}
+    max-body-bytes: ${IDEMPOTENCY_MAX_BODY_BYTES:65536}
+    purge-cron: ${IDEMPOTENCY_PURGE_CRON:0 23 * * * *}
+
   resilience:
     # Every outside service (storage, mail, Judge0, Anthropic, Telegram, each push service) has a circuit breaker:
     # after this many outages in a row (no connection, timeout, 5xx, throttling) calls fail at once for open-for,

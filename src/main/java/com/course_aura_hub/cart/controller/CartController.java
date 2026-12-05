@@ -7,6 +7,7 @@ import com.course_aura_hub.cart.dto.CartResponse;
 import com.course_aura_hub.cart.dto.CheckoutResponse;
 import com.course_aura_hub.cart.service.CartService;
 import com.course_aura_hub.common.dto.ApiResponse;
+import com.course_aura_hub.common.idempotency.Idempotent;
 import com.course_aura_hub.order.facade.CheckoutFacade;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -63,6 +64,7 @@ public class CartController {
         return ResponseEntity.ok(ApiResponse.success(cartService.previewCoupon(authentication.getName(), request.code())));
     }
 
+    @Idempotent
     @PostMapping("/checkout")
     @Operation(
             summary = "Check out the cart",

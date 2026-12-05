@@ -2751,6 +2751,15 @@ INSERT INTO rate_limit_buckets (bucket_key, tokens, refilled_at, allowed)
 SELECT encode(sha256(convert_to('seed|' || n, 'UTF8')), 'hex'), 10 - n, now() - make_interval(mins => n), true
 FROM generate_series(1, 3) AS n;
 
+-- Idempotency keys as checkouts leave them: the first response kept for 24 hours, replayed on a repeat
+INSERT INTO idempotency_keys (user_id, idempotency_key, method, path, request_hash, status, response_status,
+                              response_content_type, response_body, created_at, updated_at)
+SELECT id, 'demo-' || substr(md5(email), 1, 16), 'POST', '/api/v1/me/orders',
+       encode(sha256(convert_to('POST /api/v1/me/orders ' || email, 'UTF8')), 'hex'), 'COMPLETED', 201,
+       'application/json', '{"success":true,"message":"Checkout started"}',
+       now() - interval '2 hours', now() - interval '2 hours'
+FROM users WHERE email LIKE '%@demo.courseaurahub.io' AND enabled ORDER BY email LIMIT 3;
+
 -- The email outbox as the app leaves it: sent emails without their bodies, one that failed (kept for a resend)
 -- and a verification code that expired before the mail server came back
 INSERT INTO email_outbox (recipient, subject, status, attempts, next_attempt_at, created_at, updated_at, sent_at)
