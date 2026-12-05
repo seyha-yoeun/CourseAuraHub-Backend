@@ -37,7 +37,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   top-up receipts. Infected files are deleted and the uploader is told.
 - [x] **Timeouts and circuit breakers for outside services** (S, P0) — done in `feat/outbound-timeouts` (in-house breaker, no Resilience4j)
   Resilience4j around S3, SMTP, Judge0, Anthropic and Telegram, so one slow service can't use up all the request threads.
-- [ ] **Idempotency keys for money actions** (S, P0)
+- [x] **Idempotency keys for money actions** (S, P0) — done in `feat/idempotency-keys` (13 endpoints, matching the frontend)
   An `Idempotency-Key` header on checkout, top-up, refund request and payout request; a repeated request returns the
   first result. Check what `orders` already does first.
 - [ ] **Fail fast on unsafe production config** (S, P0)
