@@ -209,6 +209,9 @@ class ChatSocketIntegrationTest extends ChatTestSupport {
 
         join(cy, group);
         assertThat(next(boSocket, "member.joined").get("conversationId")).isEqualTo(group);
+        // cy's own copy of the "joined" line: events go out on several threads, so without waiting for it, it can
+        // arrive after access.lost and look like a message cy heard after being removed
+        assertThat(next(cySocket, "message.created").get("conversationId")).isEqualTo(group);
 
         mockMvc.perform(as(owner, delete(CHAT + "/groups/" + group + "/members/" + id(cy)))).andExpect(status().isOk());
         assertThat(next(cySocket, "access.lost").get("conversationId")).isEqualTo(group);
