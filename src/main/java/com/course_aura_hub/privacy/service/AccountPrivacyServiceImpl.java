@@ -121,7 +121,7 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
         // Sign-in methods and secrets
         for (String table : List.of("user_oauth_identities", "user_totp_credentials", "mfa_recovery_codes",
                 "auth_one_time_tokens", "telegram_links", "notifications", "push_subscriptions",
-                "push_muted_types")) {
+                "push_muted_types", "idempotency_keys")) {
             jdbc.update("delete from " + table + " where user_id = :userId", params);
         }
         // Emails waiting to go to them, and the record of those sent (matched by address, before it is anonymized)
@@ -316,6 +316,10 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
                 from chat_settings where user_id = :userId""");
         queries.put("chatPresence", """
                 select max(seen_at) as "lastSeenAt" from chat_presence where user_id = :userId having count(*) > 0""");
+        // Money requests replayable for 24 hours: what was sent where and when, not the stored responses
+        queries.put("idempotencyKeys", """
+                select method, path, lower(status) as status, created_at as "createdAt"
+                from idempotency_keys where user_id = :userId order by created_at""");
         // Subjects and dates only: bodies can hold codes and links, and sent ones are already cleared
         queries.put("emails", """
                 select subject, lower(status) as status, created_at as "createdAt", sent_at as "sentAt"
