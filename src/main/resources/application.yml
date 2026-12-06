@@ -120,6 +120,18 @@ jwt:
   refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:604800000}
 
 app:
+  file-scan:
+    # Virus-scan uploads with ClamAV (clamd) before they're stored: docker compose ... --profile scan up -d
+    enabled: ${FILE_SCAN_ENABLED:false}
+    host: ${FILE_SCAN_HOST:localhost}
+    port: ${FILE_SCAN_PORT:3310}
+    connect-timeout: ${FILE_SCAN_CONNECT_TIMEOUT:2s}
+    read-timeout: ${FILE_SCAN_READ_TIMEOUT:60s}
+    # Larger files (lesson videos) go unscanned; keep it at or below clamd's StreamMaxLength (25 MB by default)
+    max-size: ${FILE_SCAN_MAX_SIZE:25MB}
+    # When clamd can't answer: false refuses the upload (503), true accepts it unscanned
+    fail-open: ${FILE_SCAN_FAIL_OPEN:false}
+
   idempotency:
     # Money endpoints accept an Idempotency-Key header: a repeat with the same key and body gets the first response
     ttl: ${IDEMPOTENCY_TTL:24h}
