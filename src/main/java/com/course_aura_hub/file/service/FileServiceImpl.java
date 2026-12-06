@@ -4,6 +4,8 @@ import com.course_aura_hub.auth.repository.UserRepository;
 import com.course_aura_hub.common.exception.BusinessRuleException;
 import com.course_aura_hub.common.exception.ForbiddenActionException;
 import com.course_aura_hub.common.exception.ResourceNotFoundException;
+import com.course_aura_hub.common.exception.ServiceUnavailableException;
+import com.course_aura_hub.common.exception.UnsafeFileException;
 import com.course_aura_hub.file.config.StorageProperties;
 import com.course_aura_hub.file.dto.FileUploadRequest;
 import com.course_aura_hub.file.dto.FileUploadResponse;
@@ -13,12 +15,18 @@ import com.course_aura_hub.file.model.FileStatus;
 import com.course_aura_hub.file.model.FileType;
 import com.course_aura_hub.file.model.StoredFile;
 import com.course_aura_hub.file.repository.StoredFileRepository;
+import com.course_aura_hub.file.scan.FileScanProperties;
+import com.course_aura_hub.file.scan.MalwareScanner;
+import com.course_aura_hub.file.scan.ScannerUnavailableException;
 import com.course_aura_hub.file.storage.ObjectStore;
+import io.micrometer.core.instrument.Metrics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -45,6 +53,8 @@ public class FileServiceImpl implements FileService {
     private final UserRepository userRepository;
     private final ObjectStore objectStore;
     private final StorageProperties properties;
+    private final MalwareScanner scanner;
+    private final FileScanProperties scanProperties;
 
     @Override
     public FileUploadResponse startUpload(String email, boolean admin, FileUploadRequest request) {
@@ -105,11 +115,56 @@ public class FileServiceImpl implements FileService {
             throw new BusinessRuleException("The file's contents don't match its type or size");
         }
 
+        scan(file, uploadKey, size);
+
         objectStore.move(uploadKey, file.getObjectKey());
         file.setStatus(FileStatus.READY);
         file.setUpdatedAt(Instant.now());
         log.info("Stored file id={} purpose={} size={}", file.getId(), file.getPurpose(), size);
         return toResponse(fileRepository.save(file));
+    }
+
+    /**
+     * Checks the upload for viruses before it reaches its final place, where others could download it. An infected
+     * file is deleted, as one with the wrong contents is. Files over app.file-scan.max-size (lesson videos) go
+     * unscanned. No transaction is open here, so a slow scan holds no database connection.
+     */
+    private void scan(StoredFile file, String uploadKey, long size) {
+        if (!scanner.enabled()) {
+            return;
+        }
+        if (size > scanProperties.maxSize().toBytes()) {
+            countScan("too_large");
+            log.info("File not scanned: larger than the scan limit id={} size={}", file.getId(), size);
+            return;
+        }
+        MalwareScanner.Result result;
+        try (InputStream content = objectStore.open(uploadKey)) {
+            result = scanner.scan(content);
+        } catch (ScannerUnavailableException | IOException ex) {
+            if (scanProperties.failOpen()) {
+                countScan("accepted_unscanned");
+                log.warn("File accepted unscanned: the virus scanner gave no verdict id={} cause={}", file.getId(), ex.getMessage());
+                return;
+            }
+            countScan("unavailable");
+            log.warn("Upload refused: the virus scanner gave no verdict id={} cause={}", file.getId(), ex.getMessage());
+            throw new ServiceUnavailableException("We can't check files for viruses right now. Please try again in a few minutes.");
+        }
+        if (result.infected()) {
+            objectStore.delete(uploadKey);
+            fileRepository.delete(file);
+            countScan("infected");
+            log.warn("Blocked an infected upload id={} userId={} purpose={} signature={}",
+                    file.getId(), file.getUploadedBy(), file.getPurpose(), result.signature());
+            throw new UnsafeFileException("This file was blocked by the virus check. Please upload a different file.");
+        }
+        countScan("clean");
+    }
+
+    /** upload_scans_total{result=clean|infected|unavailable|accepted_unscanned|too_large} in Prometheus. */
+    private static void countScan(String result) {
+        Metrics.counter("upload.scans", "result", result).increment();
     }
 
     @Override
