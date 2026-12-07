@@ -18,6 +18,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -111,6 +112,11 @@ public class S3ObjectStore implements ObjectStore, AutoCloseable {
                 throw ex;
             }
         });
+    }
+
+    @Override
+    public InputStream open(String key) {
+        return call(() -> client.getObject(request -> request.bucket(bucket).key(key)));
     }
 
     @Override

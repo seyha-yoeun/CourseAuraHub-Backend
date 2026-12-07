@@ -141,6 +141,21 @@ services:
     networks:
       - logging-network
 
+  # Virus scanning of uploads (app.file-scan). Heavy: about 1.5 GB of RAM, and the first start downloads the virus
+  # signatures, so it takes a few minutes before it answers. Start it with: --profile scan
+  clamav:
+    image: clamav/clamav:1.4
+    container_name: course-aura-clamav
+    profiles: [scan]
+    restart: unless-stopped
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:${CLAMAV_PORT:-3310}:3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
+    networks:
+      - aura-network
+
   # Scrapes the app's metrics from the management port (the app runs on the host: ./mvnw spring-boot:run)
   prometheus:
     image: prom/prometheus:v3.5.0
@@ -213,6 +228,8 @@ volumes:
   grafana_data:
     driver: local
   prometheus_data:
+    driver: local
+  clamav_data:
     driver: local
 
 networks:

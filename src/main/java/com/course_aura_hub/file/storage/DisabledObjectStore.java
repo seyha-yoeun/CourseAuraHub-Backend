@@ -2,6 +2,7 @@ package com.course_aura_hub.file.storage;
 
 import com.course_aura_hub.common.exception.ServiceUnavailableException;
 
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
@@ -34,6 +35,11 @@ public class DisabledObjectStore implements ObjectStore {
 
     @Override
     public byte[] readStart(String key, int length) {
+        throw disabled();
+    }
+
+    @Override
+    public InputStream open(String key) {
         throw disabled();
     }
 

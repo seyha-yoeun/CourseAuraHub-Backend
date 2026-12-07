@@ -32,7 +32,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 - [ ] **Tracing** (S, P1)
   Send OpenTelemetry traces to the Alloy collector already in `infrastructure/observability`, and link them to request
   ids in the logs.
-- [ ] **Scan uploads for malware** (M, P0)
+- [x] **Scan uploads for malware** (M, P0) — done in `feat/upload-scanning` (ClamAV; videos over 25 MB skipped)
   ClamAV container: a file only reaches READY after a clean scan. This covers chat files, assignment submissions and
   top-up receipts. Infected files are deleted and the uploader is told.
 - [x] **Timeouts and circuit breakers for outside services** (S, P0) — done in `feat/outbound-timeouts` (in-house breaker, no Resilience4j)

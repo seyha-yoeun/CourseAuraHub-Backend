@@ -1,6 +1,10 @@
 package com.course_aura_hub.file;
 
+import com.course_aura_hub.file.model.FileStatus;
+import com.course_aura_hub.file.model.StoredFile;
 import com.course_aura_hub.file.repository.StoredFileRepository;
+import com.course_aura_hub.file.scan.MalwareScanner;
+import com.course_aura_hub.file.scan.ScannerUnavailableException;
 import com.course_aura_hub.file.service.FileService;
 import com.course_aura_hub.file.storage.ObjectStore;
 import com.course_aura_hub.learner.LearnerIntegrationTestSupport;
@@ -11,17 +15,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.io.ByteArrayInputStream;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -42,6 +51,10 @@ class FileIntegrationTest extends LearnerIntegrationTestSupport {
     @MockitoBean
     private ObjectStore objectStore;
 
+    // Off unless a test turns it on (Mockito answers false to enabled())
+    @MockitoBean
+    private MalwareScanner scanner;
+
     @Autowired
     private FileService fileService;
 
@@ -50,7 +63,7 @@ class FileIntegrationTest extends LearnerIntegrationTestSupport {
 
     @BeforeEach
     void stubStorage() {
-        reset(objectStore);
+        reset(objectStore, scanner);
         when(objectStore.presignUpload(anyString(), anyString(), anyLong(), any())).thenReturn("http://storage/upload");
         when(objectStore.size(anyString())).thenReturn(Optional.of(SIZE));
         when(objectStore.readStart(anyString(), anyInt())).thenReturn(PNG_START);
@@ -70,6 +83,44 @@ class FileIntegrationTest extends LearnerIntegrationTestSupport {
 
     private ResultActions complete(TestUser user, String id) throws Exception {
         return mockMvc.perform(as(user, post(FILES + "/" + id + "/complete")));
+    }
+
+    private void scanning(MalwareScanner.Result verdict) {
+        when(scanner.enabled()).thenReturn(true);
+        when(objectStore.open(anyString())).thenAnswer(call -> new ByteArrayInputStream(new byte[(int) SIZE]));
+        doReturn(verdict).when(scanner).scan(any());
+    }
+
+    @Test
+    void scanning_acceptsCleanFiles_andDeletesInfectedOnes() throws Exception {
+        TestUser user = registerUser();
+        scanning(MalwareScanner.Result.clean());
+        complete(user, startPng(user, "AVATAR")).andExpect(status().isOk());
+
+        scanning(MalwareScanner.Result.infected("Test.Pretend-Virus"));
+        String infected = startPng(user, "AVATAR");
+        complete(user, infected)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message", containsString("virus check")));
+
+        assertThat(fileRepository.findById(UUID.fromString(infected))).isEmpty();
+        verify(objectStore).delete(startsWith("uploads/"));
+        verify(objectStore, never()).move(contains(infected), anyString());
+    }
+
+    @Test
+    void noVerdict_refusesTheUpload_andARetryWorksOnceTheScannerAnswers() throws Exception {
+        TestUser user = registerUser();
+        scanning(MalwareScanner.Result.clean());
+        doThrow(new ScannerUnavailableException("clamd is down")).when(scanner).scan(any());
+        String id = startPng(user, "AVATAR");
+
+        complete(user, id).andExpect(status().isServiceUnavailable());
+        assertThat(fileRepository.findById(UUID.fromString(id))).get()
+                .extracting(StoredFile::getStatus).isEqualTo(FileStatus.PENDING);
+
+        doReturn(MalwareScanner.Result.clean()).when(scanner).scan(any());
+        complete(user, id).andExpect(status().isOk());
     }
 
     private String uploadAvatar(TestUser user) throws Exception {

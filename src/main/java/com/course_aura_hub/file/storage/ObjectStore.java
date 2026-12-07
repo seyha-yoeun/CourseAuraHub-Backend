@@ -1,5 +1,6 @@
 package com.course_aura_hub.file.storage;
 
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
@@ -24,6 +25,9 @@ public interface ObjectStore {
     Optional<Long> size(String key);
 
     byte[] readStart(String key, int length);
+
+    /** The whole object as a stream, for reading it without loading it into memory. The caller closes it. */
+    InputStream open(String key);
 
     void move(String fromKey, String toKey);
 
