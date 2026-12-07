@@ -120,6 +120,11 @@ jwt:
   refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION:604800000}
 
 app:
+  # development (default) or production. In production the app refuses to start with unsafe settings and lists
+  # them (config/ProductionReadiness): secrets, demo data, fake payments, cookies, CORS, Swagger, rate limits,
+  # virus scanning, mail and the management port.
+  environment: ${APP_ENVIRONMENT:development}
+
   file-scan:
     # Virus-scan uploads with ClamAV (clamd) before they're stored: docker compose ... --profile scan up -d
     enabled: ${FILE_SCAN_ENABLED:false}
@@ -158,6 +163,8 @@ app:
   payment:
     # Payment gateway id. Empty disables paid checkout; "fake" is for development only.
     provider: ${PAYMENT_PROVIDER:}
+    # The fake provider in production, for a demo server only (the production check refuses it otherwise)
+    allow-fake-in-production: ${PAYMENT_ALLOW_FAKE_IN_PRODUCTION:false}
     currency: ${PAYMENT_CURRENCY:USD}
     webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}
 
@@ -446,12 +453,13 @@ app:
         trust-facebook-email: ${OAUTH2_TRUST_FACEBOOK_EMAIL:false}
 
 springdoc:
+  # Off in production (the production check requires it)
   api-docs:
     path: /v3/api-docs
-    enabled: true
+    enabled: ${SPRINGDOC_ENABLED:true}
   swagger-ui:
     path: /swagger-ui.html
-    enabled: true
+    enabled: ${SPRINGDOC_ENABLED:true}
     operations-sorter: method
     tags-sorter: alpha
     try-it-out-enabled: true
