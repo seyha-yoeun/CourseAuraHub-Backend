@@ -40,7 +40,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 - [x] **Idempotency keys for money actions** (S, P0) — done in `feat/idempotency-keys` (13 endpoints, matching the frontend)
   An `Idempotency-Key` header on checkout, top-up, refund request and payout request; a repeated request returns the
   first result. Check what `orders` already does first.
-- [ ] **Fail fast on unsafe production config** (S, P0)
+- [x] **Fail fast on unsafe production config** (S, P0) — done in `feat/production-config-check` (APP_ENVIRONMENT=production)
   The app has no Spring profiles, so add a setting such as `app.environment=production`. When it's set, refuse to
   start if any of these hold:
   - the JWT secret is missing or weak
