@@ -82,8 +82,11 @@ public class SandboxCheckoutService {
         return toView(payment);
     }
 
-    /** The buyer's choice on the hosted page. */
-    @Transactional
+    /**
+     * The buyer's choice on the hosted page. Refusals come before any write, except a payment found expired: that
+     * one is expired (and the app told) even though the request is refused, hence no rollback on refusals.
+     */
+    @Transactional(noRollbackFor = BusinessRuleException.class)
     public SandboxDtos.Checkout complete(UUID id, SandboxDtos.CompleteRequest request) {
         SandboxPayments.Payment payment = lock(id);
         if (!payment.open()) {
