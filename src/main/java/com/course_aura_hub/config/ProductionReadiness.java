@@ -17,6 +17,8 @@ public final class ProductionReadiness {
     /** The sample JWT_SECRET in .env.example. It's public, so anyone could forge tokens signed with it. */
     static final String SAMPLE_JWT_SECRET = "404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970";
     private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "0.0.0.0", "[::1]", "::1");
+    // Payment providers that move no money
+    private static final Set<String> TEST_PROVIDERS = Set.of("fake", "sandbox");
 
     private ProductionReadiness() {
     }
@@ -38,9 +40,9 @@ public final class ProductionReadiness {
         if (flag(settings, "app.demo-data.enabled", false)) {
             problems.add("DEMO_DATA_ENABLED is true: on its first run it empties every table");
         }
-        if ("fake".equalsIgnoreCase(settings.getProperty("app.payment.provider", "").trim())
-                && !flag(settings, "app.payment.allow-fake-in-production", false)) {
-            problems.add("PAYMENT_PROVIDER is fake: anyone with the webhook secret can mark orders paid "
+        String provider = settings.getProperty("app.payment.provider", "").trim().toLowerCase(Locale.ROOT);
+        if (TEST_PROVIDERS.contains(provider) && !flag(settings, "app.payment.allow-fake-in-production", false)) {
+            problems.add("PAYMENT_PROVIDER is " + provider + ": test payments move no money and anyone can complete them "
                     + "(set PAYMENT_ALLOW_FAKE_IN_PRODUCTION=true only for a demo server)");
         }
 

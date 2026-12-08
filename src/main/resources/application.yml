@@ -167,6 +167,16 @@ app:
     allow-fake-in-production: ${PAYMENT_ALLOW_FAKE_IN_PRODUCTION:false}
     currency: ${PAYMENT_CURRENCY:USD}
     webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}
+    # PAYMENT_PROVIDER=sandbox: test payments that behave like a real provider (hosted page, delayed signed webhook,
+    # retries, expiry) and move no money. Needs PAYMENT_WEBHOOK_SECRET.
+    sandbox:
+      # The frontend's sandbox payment page; checkout sends the buyer to {page-url}/{id}
+      page-url: ${PAYMENT_SANDBOX_PAGE_URL:http://localhost:3000/payments/sandbox}
+      session-ttl: ${PAYMENT_SANDBOX_SESSION_TTL:30m}
+      webhook-delay: ${PAYMENT_SANDBOX_WEBHOOK_DELAY:3s}
+      # Where the sandbox sends webhooks; empty means this server itself
+      webhook-base-url: ${PAYMENT_SANDBOX_WEBHOOK_BASE_URL:}
+      max-attempts: ${PAYMENT_SANDBOX_MAX_ATTEMPTS:5}
 
   video:
     # HLS transcoding of uploaded lesson videos. Needs ffmpeg and ffprobe on the server, so it is off by default;
