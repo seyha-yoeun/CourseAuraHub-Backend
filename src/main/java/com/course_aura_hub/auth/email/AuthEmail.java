@@ -1,6 +1,7 @@
 package com.course_aura_hub.auth.email;
 
 import java.time.Duration;
+import java.time.Instant;
 
 /**
  * Every transactional email the auth module sends. Each record carries only what its template needs.
@@ -28,5 +29,10 @@ public sealed interface AuthEmail {
     }
 
     record MfaDisabled(String to, String firstName) implements AuthEmail {
+    }
+
+    /** The account signed in on a device it hasn't used before. */
+    record NewDeviceSignIn(String to, String firstName, String device, String location, String ipAddress,
+                           Instant signedInAt, String securityUrl) implements AuthEmail {
     }
 }

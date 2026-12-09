@@ -1,8 +1,11 @@
 package com.course_aura_hub.auth.service;
 
 import com.course_aura_hub.auth.config.AuthSecurityProperties;
+import com.course_aura_hub.auth.config.DeviceProperties;
 import com.course_aura_hub.auth.dto.AuthResponse;
 import com.course_aura_hub.auth.dto.SessionResponse;
+import com.course_aura_hub.auth.email.AuthEmail;
+import com.course_aura_hub.auth.email.AuthEmailService;
 import com.course_aura_hub.auth.exception.InvalidTokenException;
 import com.course_aura_hub.auth.exception.RefreshTokenReuseException;
 import com.course_aura_hub.auth.exception.TokenExpiredException;
@@ -15,7 +18,10 @@ import com.course_aura_hub.auth.repository.RefreshSessionRepository;
 import com.course_aura_hub.auth.repository.UserRepository;
 import com.course_aura_hub.auth.security.ClientInfo;
 import com.course_aura_hub.auth.security.ClientInfoResolver;
+import com.course_aura_hub.auth.security.DeviceDescriber;
 import com.course_aura_hub.auth.security.JwtTokenProvider;
+import com.course_aura_hub.auth.security.TokenHasher;
+import com.course_aura_hub.common.exception.BusinessRuleException;
 import com.course_aura_hub.common.exception.ResourceNotFoundException;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -42,19 +49,61 @@ public class RefreshSessionServiceImpl implements RefreshSessionService {
     private final ClientInfoResolver clientInfoResolver;
     private final AuthAuditService auditService;
     private final AuthSecurityProperties properties;
+    private final DeviceProperties deviceProperties;
+    private final IpLocator ipLocator;
+    private final TokenHasher tokenHasher;
+    private final AuthEmailService authEmailService;
+
+    /** A brand-new account's first sign-in is not news to its owner. */
+    private static final Duration NEW_ACCOUNT = Duration.ofDays(1);
 
     @Override
     @Transactional
     public AuthResponse startSession(User user, boolean rememberMe) {
+        return startSession(user, rememberMe, true);
+    }
+
+    private AuthResponse startSession(User user, boolean rememberMe, boolean alertNewDevice) {
         Instant now = Instant.now();
         enforceSessionLimit(user, now);
         UUID familyId = UUID.randomUUID();
         IssuedSession issued = issue(user, familyId, rememberMe, now, now);
+        boolean newDevice = alertNewDevice && isNewDevice(user, issued.session(), now);
         auditService.record(AuthAuditEntry.success(AuditEventType.SESSION_CREATED, user)
                 .sessionId(familyId)
-                .metadata(Map.of("rememberMe", String.valueOf(rememberMe)))
+                .metadata(Map.of("rememberMe", String.valueOf(rememberMe), "newDevice", String.valueOf(newDevice)))
                 .build());
+        if (newDevice && deviceProperties.newDeviceAlerts()) {
+            RefreshSession session = issued.session();
+            // Queued in this transaction, so the alert goes only if the sign-in commits
+            authEmailService.sendQuietly(new AuthEmail.NewDeviceSignIn(
+                    user.getEmail(),
+                    user.getFirstName(),
+                    DeviceDescriber.describe(session.getUserAgent()).label(),
+                    session.getLocation(),
+                    session.getIpAddress(),
+                    now,
+                    deviceProperties.securityUrl()));
+        }
         return issued.response();
+    }
+
+    /**
+     * New when no other session of this account, active or not, came from the same device (see
+     * {@link RefreshSessionRepository#usedDeviceBefore}). A new account's very first sign-in doesn't count.
+     */
+    private boolean isNewDevice(User user, RefreshSession session, Instant now) {
+        boolean usedBefore = sessionRepository.usedDeviceBefore(
+                user.getId(),
+                session.getFamilyId(),
+                session.getDeviceHash() == null ? "" : session.getDeviceHash(),
+                session.getUserAgent() == null ? "" : session.getUserAgent(),
+                session.getIpAddress() == null ? "" : session.getIpAddress());
+        if (usedBefore) {
+            return false;
+        }
+        boolean newAccount = user.getCreatedAt() != null && user.getCreatedAt().isAfter(now.minus(NEW_ACCOUNT));
+        return !newAccount || sessionRepository.hasOtherSessions(user.getId(), session.getFamilyId());
     }
 
     @Override
@@ -130,19 +179,43 @@ public class RefreshSessionServiceImpl implements RefreshSessionService {
     }
 
     @Override
+    @Transactional
+    public int revokeOtherSessions(UUID userId, UUID currentSessionId) {
+        if (currentSessionId == null) {
+            throw new BusinessRuleException("Sign in again to sign out your other devices");
+        }
+        User user = userRepository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("Session not found"));
+        int revoked = sessionRepository.revokeAllForUserExcept(
+                userId, currentSessionId, SessionRevocationReason.REVOKED_BY_USER, Instant.now());
+        clearLegacyRefreshToken(user);
+        auditService.record(AuthAuditEntry.success(AuditEventType.SESSION_REVOKED, user)
+                .sessionId(currentSessionId)
+                .reason(SessionRevocationReason.REVOKED_BY_USER.name())
+                .metadata(Map.of("scope", "OTHERS", "revokedTokens", String.valueOf(revoked)))
+                .build());
+        return revoked;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<SessionResponse> listActiveSessions(UUID userId, UUID currentSessionId) {
         return sessionRepository.findActiveByUserId(userId, Instant.now()).stream()
-                .map(session -> new SessionResponse(
-                        session.getFamilyId(),
-                        session.getSessionStartedAt(),
-                        session.getCreatedAt(),
-                        session.getExpiresAt(),
-                        session.getIpAddress(),
-                        session.getUserAgent(),
-                        session.isRememberMe(),
-                        session.getFamilyId().equals(currentSessionId)
-                ))
+                .map(session -> {
+                    DeviceDescriber.Device device = DeviceDescriber.describe(session.getUserAgent());
+                    return new SessionResponse(
+                            session.getFamilyId(),
+                            session.getSessionStartedAt(),
+                            session.getCreatedAt(),
+                            session.getExpiresAt(),
+                            session.getIpAddress(),
+                            session.getUserAgent(),
+                            device.label(),
+                            device.type(),
+                            session.getLocation(),
+                            session.isRememberMe(),
+                            session.getFamilyId().equals(currentSessionId)
+                    );
+                })
                 .toList();
     }
 
@@ -169,6 +242,7 @@ public class RefreshSessionServiceImpl implements RefreshSessionService {
         String accessToken = jwtTokenProvider.generateAccessToken(user, familyId);
         String refreshToken = jwtTokenProvider.generateRefreshToken(user, familyId, refreshTtlMillis);
         ClientInfo client = clientInfoResolver.current();
+        String deviceId = clientInfoResolver.currentDeviceId();
 
         RefreshSession session = sessionRepository.save(RefreshSession.builder()
                 .user(user)
@@ -180,6 +254,8 @@ public class RefreshSessionServiceImpl implements RefreshSessionService {
                 .expiresAt(now.plusMillis(refreshTtlMillis))
                 .ipAddress(client.ipAddress())
                 .userAgent(client.userAgent())
+                .deviceHash(deviceId == null ? null : tokenHasher.hash("device", user.getId().toString(), deviceId))
+                .location(ipLocator.locate(client.ipAddress()).orElse(null))
                 .build());
 
         AuthResponse response = userMapper.toAuthResponse(
@@ -272,7 +348,8 @@ public class RefreshSessionServiceImpl implements RefreshSessionService {
         long lifetimeMillis = claims.getExpiration().getTime() - claims.getIssuedAt().getTime();
         boolean rememberMe = lifetimeMillis > jwtTokenProvider.getRefreshTokenExpiration();
         log.info("Migrated legacy refresh token to a session family for user: {}", user.getEmail());
-        return startSession(user, rememberMe);
+        // The same device carrying on, not a new sign-in
+        return startSession(user, rememberMe, false);
     }
 
     private void revokeLegacyToken(String refreshToken) {

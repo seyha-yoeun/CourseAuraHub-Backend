@@ -139,6 +139,13 @@
 			<artifactId>jackson-databind</artifactId>
 		</dependency>
 
+		<!-- MaxMind GeoIP2 reader: city of a signed-in device, from a local database file (off until one is set) -->
+		<dependency>
+			<groupId>com.maxmind.geoip2</groupId>
+			<artifactId>geoip2</artifactId>
+			<version>4.2.1</version>
+		</dependency>
+
 		<!-- Anthropic Java SDK: the AI study assistant (off until ANTHROPIC_API_KEY is set) -->
 		<dependency>
 			<groupId>com.anthropic</groupId>

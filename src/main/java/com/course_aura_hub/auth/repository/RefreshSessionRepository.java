@@ -59,6 +59,39 @@ public interface RefreshSessionRepository extends JpaRepository<RefreshSession, 
             @Param("now") Instant now
     );
 
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update RefreshSession s set s.revokedAt = :now, s.revokedReason = :reason
+            where s.user.id = :userId and s.familyId <> :keepFamilyId and s.revokedAt is null
+            """)
+    int revokeAllForUserExcept(
+            @Param("userId") UUID userId,
+            @Param("keepFamilyId") UUID keepFamilyId,
+            @Param("reason") SessionRevocationReason reason,
+            @Param("now") Instant now
+    );
+
+    /**
+     * Whether another session of this user, active or not, came from the same device: the same device cookie, or
+     * else the same browser string from the same address. Blank values are passed as empty strings.
+     */
+    @Query("""
+            select count(s) > 0 from RefreshSession s
+            where s.user.id = :userId and s.familyId <> :familyId
+              and (s.deviceHash = :deviceHash
+                   or (coalesce(s.userAgent, '') = :userAgent and coalesce(s.ipAddress, '') = :ipAddress))
+            """)
+    boolean usedDeviceBefore(
+            @Param("userId") UUID userId,
+            @Param("familyId") UUID familyId,
+            @Param("deviceHash") String deviceHash,
+            @Param("userAgent") String userAgent,
+            @Param("ipAddress") String ipAddress
+    );
+
+    @Query("select count(s) > 0 from RefreshSession s where s.user.id = :userId and s.familyId <> :familyId")
+    boolean hasOtherSessions(@Param("userId") UUID userId, @Param("familyId") UUID familyId);
+
     @Modifying
     @Query("delete from RefreshSession s where s.expiresAt < :cutoff")
     int deleteExpiredBefore(@Param("cutoff") Instant cutoff);

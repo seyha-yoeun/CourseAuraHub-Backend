@@ -29,6 +29,9 @@ public interface RefreshSessionService {
 
     int revokeAllSessions(UUID userId, SessionRevocationReason reason);
 
+    /** Signs out every device except the one making the request. */
+    int revokeOtherSessions(UUID userId, UUID currentSessionId);
+
     List<SessionResponse> listActiveSessions(UUID userId, UUID currentSessionId);
 
     boolean isSessionActive(UUID sessionId);

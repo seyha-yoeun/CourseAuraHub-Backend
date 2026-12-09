@@ -8,7 +8,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 @Configuration
 @EnableScheduling
-@EnableConfigurationProperties({AuthSecurityProperties.class, CorsProperties.class, RateLimitProperties.class})
+@EnableConfigurationProperties({AuthSecurityProperties.class, CorsProperties.class, RateLimitProperties.class, DeviceProperties.class})
 public class AuthInfrastructureConfig {
 
     /**
