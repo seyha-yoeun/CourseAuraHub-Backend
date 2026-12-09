@@ -862,6 +862,10 @@ BEGIN
             'http://localhost:3000/checkout/fake', now() - interval '20 days'),
            (seed_tmp.code('ORD', 1, 16), s, seed_tmp.cid('llm-agents-engineering'), 169.99, 0, 169.99, 'USD', 'CANCELLED', 'fake',
             'http://localhost:3000/checkout/fake', now() - interval '15 days');
+    -- A checkout left unpaid until it expired
+    INSERT INTO orders (order_number, student_id, course_id, list_amount, discount_amount, amount, currency, status, provider, created_at, expires_at)
+    VALUES (seed_tmp.code('ORD', 1, 16), s, seed_tmp.cid('tailwind-css-design-systems'), 59.99, 0, 59.99, 'USD', 'EXPIRED', 'fake',
+            now() - interval '3 days', now() - interval '3 days' + interval '30 minutes');
     INSERT INTO member_card_applications (student_id, full_name, phone, date_of_birth, address, status, created_at)
     VALUES (s, 'Rithy Pov', '+855 97 222 333', '1999-09-30', 'Sangkat Boeung Kak 1, Phnom Penh', 'PENDING', now() - interval '5 hours');
 
@@ -878,11 +882,12 @@ BEGIN
             'Refunded in full. Enjoy the AWS course!', v_admin, now() - interval '35 days', now() - interval '36 days');
     INSERT INTO order_groups (group_number, amount, currency, created_at)
     VALUES ('GRP-' || seed_tmp.code('ORD', 1, 16), 0, 'USD', now() - interval '25 minutes') RETURNING id INTO v_group;
-    INSERT INTO orders (order_number, student_id, course_id, list_amount, discount_amount, amount, currency, status, provider, checkout_url, group_id, created_at)
+    -- Its checkout window runs out a few minutes after seeding, and the expiry job tells Nita
+    INSERT INTO orders (order_number, student_id, course_id, list_amount, discount_amount, amount, currency, status, provider, checkout_url, group_id, created_at, expires_at)
     VALUES (seed_tmp.code('ORD', 1, 16), s, seed_tmp.cid('tailwind-css-design-systems'), 59.99, 0, 59.99, 'USD', 'PENDING', 'fake',
-            'http://localhost:3000/checkout/fake', v_group, now() - interval '25 minutes'),
+            'http://localhost:3000/checkout/fake', v_group, now() - interval '25 minutes', now() + interval '5 minutes'),
            (seed_tmp.code('ORD', 1, 16), s, seed_tmp.cid('llm-agents-engineering'), 169.99, 0, 169.99, 'USD', 'PENDING', 'fake',
-            'http://localhost:3000/checkout/fake', v_group, now() - interval '25 minutes');
+            'http://localhost:3000/checkout/fake', v_group, now() - interval '25 minutes', now() + interval '5 minutes');
     INSERT INTO cart_items (student_id, course_id, added_at)
     VALUES (s, seed_tmp.cid('tailwind-css-design-systems'), now() - interval '1 hour'), (s, seed_tmp.cid('llm-agents-engineering'), now() - interval '1 hour');
     v_order := seed_tmp.enroll(s, seed_tmp.cid('react-19-complete-guide'), now() - interval '4 days');
@@ -1109,7 +1114,8 @@ BEGIN
                           AND NOT EXISTS (SELECT 1 FROM student_courses sc WHERE sc.student_id = p.student_id AND sc.course_id = co.id)
                         ORDER BY random() LIMIT 1) c;
 
-    -- Cart checkouts waiting for payment: every cart item of a few learners in one group
+    -- Cart checkouts: every cart item of a few learners in one group. Recent ones still wait for payment; older ones
+    -- went past their 30 minutes and expired
     FOR v_row IN
         SELECT ci.student_id FROM cart_items ci JOIN seed_tmp.people p ON p.student_id = ci.student_id AND p.kind = 'bulk'
         GROUP BY ci.student_id HAVING count(*) >= 1 ORDER BY random() LIMIT 8
@@ -1118,9 +1124,11 @@ BEGIN
         INSERT INTO order_groups (group_number, amount, currency, created_at)
         VALUES ('GRP-' || seed_tmp.code('ORD', 1, 16), 0, 'USD', v_at) RETURNING id INTO v_group;
         INSERT INTO orders (order_number, student_id, course_id, list_amount, discount_amount, amount, currency, status, provider,
-                            checkout_url, group_id, created_at)
-        SELECT seed_tmp.code('ORD', 1, 16), ci.student_id, co.id, co.price, 0, co.price, 'USD', 'PENDING', 'fake',
-               'http://localhost:3000/checkout/fake', v_group, v_at
+                            checkout_url, group_id, created_at, expires_at)
+        SELECT seed_tmp.code('ORD', 1, 16), ci.student_id, co.id, co.price, 0, co.price, 'USD',
+               CASE WHEN v_at + interval '30 minutes' > now() THEN 'PENDING' ELSE 'EXPIRED' END, 'fake',
+               CASE WHEN v_at + interval '30 minutes' > now() THEN 'http://localhost:3000/checkout/fake' END,
+               v_group, v_at, v_at + interval '30 minutes'
         FROM cart_items ci JOIN courses co ON co.id = ci.course_id WHERE ci.student_id = v_row.student_id;
     END LOOP;
     -- Paid cart checkouts from the past: group a few same-day paid orders
