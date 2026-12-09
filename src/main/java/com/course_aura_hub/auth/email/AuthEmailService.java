@@ -6,6 +6,7 @@ import com.course_aura_hub.auth.service.AuthAuditEntry;
 import com.course_aura_hub.auth.service.AuthAuditService;
 import com.course_aura_hub.common.email.EmailDeliveryException;
 import com.course_aura_hub.common.email.EmailSender;
+import com.course_aura_hub.common.i18n.UserLanguages;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,7 @@ public class AuthEmailService {
     private final EmailSender emailSender;
     private final AuthEmailRenderer renderer;
     private final AuthAuditService auditService;
+    private final UserLanguages userLanguages;
 
     /**
      * Queues the email in the outbox, which retries failed deliveries.
@@ -33,7 +35,8 @@ public class AuthEmailService {
      */
     public void send(AuthEmail email) {
         try {
-            emailSender.send(renderer.render(email));
+            // In the account's language; an address with no account yet gets the platform default
+            emailSender.send(renderer.render(email, userLanguages.ofEmail(email.to())));
         } catch (EmailDeliveryException ex) {
             auditService.record(AuthAuditEntry.builder()
                     .type(AuditEventType.EMAIL_DELIVERY_FAILED)

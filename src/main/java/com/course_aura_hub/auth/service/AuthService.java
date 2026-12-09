@@ -22,6 +22,9 @@ public interface AuthService {
      */
     UserResponse getCurrentUser(String email);
 
+    /** Sets the language the account's emails and notifications are written in: "en" or "km". */
+    UserResponse updateLanguage(String email, String language);
+
     /**
      * Changes the password after verifying the current one, signs out every session (including
      * outstanding access tokens) and returns a fresh session for the caller.

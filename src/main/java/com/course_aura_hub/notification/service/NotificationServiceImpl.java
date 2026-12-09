@@ -3,6 +3,9 @@ package com.course_aura_hub.notification.service;
 import com.course_aura_hub.auth.model.Role;
 import com.course_aura_hub.auth.repository.UserRepository;
 import com.course_aura_hub.common.exception.ResourceNotFoundException;
+import com.course_aura_hub.common.i18n.Language;
+import com.course_aura_hub.common.i18n.NotificationTranslator;
+import com.course_aura_hub.common.i18n.UserLanguages;
 import com.course_aura_hub.notification.dto.NotificationPageResponse;
 import com.course_aura_hub.notification.dto.NotificationResponse;
 import com.course_aura_hub.notification.dto.UnreadCountResponse;
@@ -43,6 +46,8 @@ public class NotificationServiceImpl implements NotificationService {
     private final UserRepository userRepository;
     private final NotificationStreamRegistry streamRegistry;
     private final ApplicationEventPublisher eventPublisher;
+    private final UserLanguages userLanguages;
+    private final NotificationTranslator translator;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -105,15 +110,24 @@ public class NotificationServiceImpl implements NotificationService {
             return;
         }
         Instant now = Instant.now();
+        // Each person reads it in their own language; the row, push, Telegram and email all carry that text
+        Map<UUID, Language> languages = userLanguages.of(userIds);
+        Language fallback = languages.size() < userIds.size() ? userLanguages.platformDefault() : Language.EN;
+        // Announcements and chat carry people's own words, which aren't ours to translate
+        boolean ownWordsTitle = type == NotificationType.ANNOUNCEMENT;
+        boolean ownWordsMessage = ownWordsTitle || type == NotificationType.CHAT_MESSAGE || type == NotificationType.CHAT_MENTION;
         List<Notification> notifications = userIds.stream()
-                .map(userId -> Notification.builder()
-                        .userId(userId)
-                        .type(type)
-                        .title(title)
-                        .message(message)
-                        .link(link)
-                        .createdAt(now)
-                        .build())
+                .map(userId -> {
+                    Language language = languages.getOrDefault(userId, fallback);
+                    return Notification.builder()
+                            .userId(userId)
+                            .type(type)
+                            .title(ownWordsTitle ? title : translator.title(title, language))
+                            .message(ownWordsMessage ? message : translator.message(message, language))
+                            .link(link)
+                            .createdAt(now)
+                            .build();
+                })
                 .toList();
 
         Map<UUID, NotificationResponse> byUser = new LinkedHashMap<>();
