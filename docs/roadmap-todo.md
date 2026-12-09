@@ -62,7 +62,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 
 ## 2. Payments without real money (P0/P1)
 
-- [ ] **Realistic payment sandbox** (M, P0)
+- [x] **Realistic payment sandbox** (M, P0) — done in `feat/payment-sandbox` (+ `feat/fe-payment-sandbox`); unfinished sandbox payments expire after 30 minutes
   Turn `order/payment/FakePaymentGateway.java` into a simulated hosted checkout:
   - choose success, declined, pending or expired
   - a delayed, signed webhook confirms the payment

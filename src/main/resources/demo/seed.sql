@@ -2760,6 +2760,17 @@ SELECT id, 'demo-' || substr(md5(email), 1, 16), 'POST', '/api/v1/me/orders',
        now() - interval '2 hours', now() - interval '2 hours'
 FROM users WHERE email LIKE '%@demo.courseaurahub.io' AND enabled ORDER BY email LIMIT 3;
 
+-- The payment sandbox as checkouts leave it: paid test payments and the webhooks that told the app
+INSERT INTO sandbox_payments (id, payment_number, amount, currency, status, created_at, expires_at, completed_at)
+SELECT gen_random_uuid(), order_number, amount, currency, 'PAID', created_at, created_at + interval '30 minutes',
+       created_at + interval '1 minute'
+FROM orders WHERE status = 'PAID' AND amount > 0 ORDER BY created_at DESC LIMIT 3;
+INSERT INTO sandbox_webhooks (payment_id, outcome, payload, signature, status, attempts, deliver_at, delivered_at,
+                              response_status, created_at)
+SELECT id, 'PAID', payment_number || ':PAID:' || amount || ':' || currency, encode(sha256(convert_to(payment_number, 'UTF8')), 'hex'),
+       'DELIVERED', 1, completed_at + interval '3 seconds', completed_at + interval '3 seconds', 200, completed_at
+FROM sandbox_payments;
+
 -- The email outbox as the app leaves it: sent emails without their bodies, one that failed (kept for a resend)
 -- and a verification code that expired before the mail server came back
 INSERT INTO email_outbox (recipient, subject, status, attempts, next_attempt_at, created_at, updated_at, sent_at)

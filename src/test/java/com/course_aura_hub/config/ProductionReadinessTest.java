@@ -46,6 +46,8 @@ class ProductionReadinessTest {
                 .singleElement().asString().startsWith("DEMO_DATA_ENABLED");
         assertThat(ProductionReadiness.problems(safe().withProperty("app.payment.provider", "fake")))
                 .singleElement().asString().startsWith("PAYMENT_PROVIDER is fake");
+        assertThat(ProductionReadiness.problems(safe().withProperty("app.payment.provider", "sandbox")))
+                .singleElement().asString().startsWith("PAYMENT_PROVIDER is sandbox");
         assertThat(ProductionReadiness.problems(safe().withProperty("app.payment.provider", "fake")
                 .withProperty("app.payment.allow-fake-in-production", "true"))).isEmpty();
     }
