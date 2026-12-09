@@ -2821,4 +2821,7 @@ UPDATE order_groups g SET amount = coalesce((SELECT sum(amount) FROM orders o WH
 DELETE FROM order_groups g WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.group_id = g.id);
 UPDATE users u SET updated_at = greatest(u.updated_at, coalesce((SELECT max(created_at) FROM refresh_sessions rs WHERE rs.user_id = u.id), u.updated_at));
 
+-- Two personas read their emails and notifications in Khmer; everyone else follows the platform default
+UPDATE users SET language = 'km' WHERE email IN ('sokha.chan@demo.courseaurahub.io', 'nita.ouk@demo.courseaurahub.io');
+
 DROP SCHEMA seed_tmp CASCADE;

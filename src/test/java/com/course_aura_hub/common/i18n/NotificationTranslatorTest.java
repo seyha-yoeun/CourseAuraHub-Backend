@@ -1,0 +1,73 @@
+package com.course_aura_hub.common.i18n;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class NotificationTranslatorTest {
+
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\w+)}");
+
+    private final NotificationTranslator translator = new NotificationTranslator();
+
+    @Test
+    void english_passesThroughUnchanged() {
+        assertThat(translator.title("Payment failed", Language.EN)).isEqualTo("Payment failed");
+        assertThat(translator.message("Your order for Nuxt 3 Mastery was refunded.", Language.EN))
+                .isEqualTo("Your order for Nuxt 3 Mastery was refunded.");
+    }
+
+    @Test
+    void khmer_translatesFixedTitles() {
+        assertThat(translator.title("Payment failed", Language.KM)).isEqualTo("ការទូទាត់មិនបានសម្រេច");
+        assertThat(translator.title("Jane L. sent you a message", Language.KM)).isEqualTo("Jane L. បានផ្ញើសារមកអ្នក");
+    }
+
+    @Test
+    void khmer_keepsTheValuesATemplateCarries() {
+        assertThat(translator.message(
+                "Your payment for Docker: From Zero (2026) didn't go through. You haven't been enrolled.", Language.KM))
+                .isEqualTo("ការទូទាត់របស់អ្នកសម្រាប់ Docker: From Zero (2026) មិនបានសម្រេចទេ។ អ្នកមិនទាន់ត្រូវបានចុះឈ្មោះចូលរៀនទេ។");
+        assertThat(translator.message("Pay 9.99 USD within 3 days to keep your access.", Language.KM))
+                .isEqualTo("សូមបង់ 9.99 USD ក្នុងរយៈពេល 3 ថ្ងៃ ដើម្បីរក្សាសិទ្ធិចូលរៀនរបស់អ្នក។");
+    }
+
+    @Test
+    void theMostSpecificTemplateWins() {
+        assertThat(translator.message("You completed Nuxt 3 Mastery. Your certificate is ready.", Language.KM))
+                .isEqualTo("អ្នកបានបញ្ចប់ Nuxt 3 Mastery។ វិញ្ញាបនបត្ររបស់អ្នករួចរាល់ហើយ។");
+        assertThat(translator.message("Dara S. completed Nuxt 3 Mastery.", Language.KM))
+                .isEqualTo("Dara S. បានបញ្ចប់ Nuxt 3 Mastery។");
+    }
+
+    @Test
+    void unknownText_staysAsWritten() {
+        assertThat(translator.message("Please bring your laptop to the next class", Language.KM))
+                .isEqualTo("Please bring your laptop to the next class");
+        assertThat(translator.title(null, Language.KM)).isNull();
+    }
+
+    @Test
+    void everyTranslation_keepsTheSamePlaceholders() {
+        Stream.of(NotificationTranslator.TITLES, NotificationTranslator.MESSAGES)
+                .flatMap(entries -> entries.entrySet().stream())
+                .forEach(entry -> assertThat(names(entry.getValue()))
+                        .as(entry.getKey())
+                        .isEqualTo(names(entry.getKey())));
+    }
+
+    private static Map<String, Long> names(String template) {
+        Matcher matcher = PLACEHOLDER.matcher(template);
+        Map<String, Long> counts = new TreeMap<>();
+        while (matcher.find()) {
+            counts.merge(matcher.group(1), 1L, Long::sum);
+        }
+        return counts;
+    }
+}
