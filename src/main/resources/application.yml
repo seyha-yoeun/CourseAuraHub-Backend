@@ -167,6 +167,11 @@ app:
     allow-fake-in-production: ${PAYMENT_ALLOW_FAKE_IN_PRODUCTION:false}
     currency: ${PAYMENT_CURRENCY:USD}
     webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}
+    # An order left unpaid this long expires: its coupon is freed and the learner is told. A payment that still
+    # arrives later is honoured.
+    checkout-expiry: ${PAYMENT_CHECKOUT_EXPIRY:30m}
+    # How often expired checkouts are swept
+    checkout-expiry-interval: ${PAYMENT_CHECKOUT_EXPIRY_INTERVAL:PT1M}
     # PAYMENT_PROVIDER=sandbox: test payments that behave like a real provider (hosted page, delayed signed webhook,
     # retries, expiry) and move no money. Needs PAYMENT_WEBHOOK_SECRET.
     sandbox:

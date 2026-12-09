@@ -63,6 +63,14 @@ public interface OrderService {
     /** PDF receipt for any paid or refunded order. Admin-only. */
     byte[] renderReceipt(String orderNumber);
 
+    /**
+     * Expires up to {@code limit} pending orders whose checkout window has passed and tells their learners, once per
+     * checkout. Frees their coupons; a payment that arrives later still settles the order.
+     *
+     * @return how many orders expired
+     */
+    int expireStale(int limit);
+
     /** Applies a verified provider event. Safe to call repeatedly: providers redeliver webhooks. */
     void applyPaymentEvent(PaymentEvent event);
 
