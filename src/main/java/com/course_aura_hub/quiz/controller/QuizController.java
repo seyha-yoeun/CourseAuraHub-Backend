@@ -6,6 +6,7 @@ import com.course_aura_hub.quiz.dto.QuizAdminRequest;
 import com.course_aura_hub.quiz.dto.QuizAdminResponse;
 import com.course_aura_hub.quiz.dto.QuizAttemptGrantRequest;
 import com.course_aura_hub.quiz.dto.QuizAttemptGrantResponse;
+import com.course_aura_hub.quiz.dto.QuizPracticeDtos;
 import com.course_aura_hub.quiz.dto.QuizResponse;
 import com.course_aura_hub.quiz.dto.QuizResultResponse;
 import com.course_aura_hub.quiz.dto.QuizSubmitRequest;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -55,6 +57,39 @@ public class QuizController {
         return ResponseEntity.ok(ApiResponse.success(
                 quizService.submit(authentication.getName(), lessonId, request.answers())
         ));
+    }
+
+    @GetMapping("/api/v1/me/lessons/{lessonId}/quiz/practice")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(
+            summary = "Draw a practice round",
+            description = "Ungraded questions drawn at random from the quiz, options shuffled; nothing is recorded. "
+                    + "Follows the quiz's practice setting (off, after passing, or always) and is refused during a "
+                    + "graded attempt in progress. count asks for that many questions (default: the quiz's questions "
+                    + "per attempt, or all), kept between 1 and the number of questions."
+    )
+    public ResponseEntity<ApiResponse<QuizPracticeDtos.Round>> practiceRound(
+            @PathVariable Integer lessonId,
+            @RequestParam(required = false) Integer count,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(quizService.practiceRound(authentication.getName(), lessonId, count)));
+    }
+
+    @PostMapping("/api/v1/me/lessons/{lessonId}/quiz/practice/answers")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(
+            summary = "Check a practice round",
+            description = "Says which answers were right. The correct answers and explanations are included once the "
+                    + "learner has passed the quiz. Never counts as an attempt or changes progress."
+    )
+    public ResponseEntity<ApiResponse<QuizPracticeDtos.Result>> checkPractice(
+            @PathVariable Integer lessonId,
+            @Valid @RequestBody QuizSubmitRequest request,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                quizService.checkPractice(authentication.getName(), lessonId, request.answers())));
     }
 
     @PostMapping("/api/v1/me/lessons/{lessonId}/quiz/start")
