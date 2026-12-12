@@ -13,6 +13,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -32,6 +33,15 @@ public class SessionController {
     public ResponseEntity<ApiResponse<List<SessionResponse>>> list(@AuthenticationPrincipal AuthUserPrincipal principal) {
         return ResponseEntity.ok(ApiResponse.success(
                 refreshSessionService.listActiveSessions(principal.getUserId(), principal.getSessionId())));
+    }
+
+    @PostMapping("/revoke-others")
+    @Operation(summary = "Sign out my other devices",
+            description = "Signs out every session except the one making this request, including their access tokens. "
+                    + "Answers how many were signed out.")
+    public ResponseEntity<ApiResponse<Integer>> revokeOthers(@AuthenticationPrincipal AuthUserPrincipal principal) {
+        int revoked = refreshSessionService.revokeOtherSessions(principal.getUserId(), principal.getSessionId());
+        return ResponseEntity.ok(ApiResponse.success("Other devices signed out", revoked));
     }
 
     @DeleteMapping("/{sessionId}")

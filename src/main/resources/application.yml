@@ -452,6 +452,13 @@ app:
         remember-me-ttl: ${SESSION_REMEMBER_ME_TTL:30d}
         # Window in which a just-rotated refresh token is rejected without revoking the session (parallel refreshes)
         reuse-grace-period: ${SESSION_REUSE_GRACE_PERIOD:10s}
+      devices:
+        # Email the owner when the account signs in on a device it hasn't used before
+        new-device-alerts: ${SESSION_NEW_DEVICE_ALERTS:true}
+        # The frontend page listing signed-in devices, linked from that email
+        security-url: ${SESSION_SECURITY_URL:http://localhost:3000/account/security}
+        # MaxMind GeoLite2/GeoIP2 City database (.mmdb) for the city of each device; blank shows none
+        geoip-database: ${GEOIP_DATABASE_PATH:}
       mfa:
         issuer: ${MFA_ISSUER:CourseAuraHub}
         # Base64 32-byte AES key (`openssl rand -base64 32`). 2FA enrollment is unavailable when empty.

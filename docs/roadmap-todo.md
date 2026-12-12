@@ -99,7 +99,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 
 ## 3. Accounts and security
 
-- [ ] **Signed-in devices and sign out everywhere** (S, P0)
+- [x] **Signed-in devices and sign out everywhere** (S, P0) — done in `feat/signed-in-devices` (+ `feat/fe-signed-in-devices`); city needs a GeoLite2 database (`GEOIP_DATABASE_PATH`)
   List the `refresh_sessions` rows (device, browser, city from IP, last used), revoke one or all others, and send an
   email or push when a new device signs in.
 - [ ] **Passkeys (WebAuthn)** (M, P1)

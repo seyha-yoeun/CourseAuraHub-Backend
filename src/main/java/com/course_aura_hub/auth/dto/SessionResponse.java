@@ -26,6 +26,16 @@ public record SessionResponse(
         @Schema(description = "Client user agent recorded at the last refresh")
         String userAgent,
 
+        @Schema(description = "Browser and system, read from the user agent", example = "Chrome on Windows")
+        String device,
+
+        @Schema(description = "desktop, mobile, tablet or unknown")
+        String deviceType,
+
+        @Schema(description = "Rough place from the IP address; null without a GeoIP database or for private addresses",
+                example = "Phnom Penh, Cambodia")
+        String location,
+
         @Schema(description = "Whether 'remember me' was selected")
         boolean rememberMe,
 

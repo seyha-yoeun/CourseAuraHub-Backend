@@ -78,4 +78,12 @@ public class RefreshSession {
 
     @Column(name = "ip_address", length = 64)
     private String ipAddress;
+
+    /** HMAC of the browser's device cookie, bound to the user; null for clients that send none. */
+    @Column(name = "device_hash", length = 64)
+    private String deviceHash;
+
+    /** "City, Country" from the IP when a GeoIP database is configured. */
+    @Column(name = "location", length = 120)
+    private String location;
 }

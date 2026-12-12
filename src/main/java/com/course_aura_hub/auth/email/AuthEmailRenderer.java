@@ -8,6 +8,9 @@ import org.springframework.web.util.HtmlUtils;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 /**
  * Renders {@link AuthEmail} variants into plain-text and HTML bodies. All user-supplied values
@@ -52,6 +55,11 @@ public class AuthEmailRenderer {
                     "Two-factor authentication was turned off for your account.",
                     null,
                     "If you didn't make this change, reset your password immediately and contact support.");
+            case AuthEmail.NewDeviceSignIn e -> build(e,
+                    "New sign-in to your " + product + " account",
+                    "Your account was just signed in on a device it hasn't used before: " + describeSignIn(e) + ".",
+                    e.securityUrl(),
+                    "If this was you, there's nothing to do. If it wasn't, sign that device out on the page above and change your password right away.");
         };
     }
 
@@ -91,6 +99,20 @@ public class AuthEmailRenderer {
             case AuthEmail.PasswordReset e -> Instant.now().plus(e.validFor());
             default -> null;
         };
+    }
+
+    private static final DateTimeFormatter SIGN_IN_TIME =
+            DateTimeFormatter.ofPattern("d MMM yyyy 'at' HH:mm 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC);
+
+    private static String describeSignIn(AuthEmail.NewDeviceSignIn email) {
+        StringBuilder text = new StringBuilder(email.device());
+        if (email.location() != null && !email.location().isBlank()) {
+            text.append(", near ").append(email.location());
+        }
+        if (email.ipAddress() != null && !email.ipAddress().isBlank()) {
+            text.append(" (IP ").append(email.ipAddress()).append(')');
+        }
+        return text.append(", on ").append(SIGN_IN_TIME.format(email.signedInAt())).toString();
     }
 
     private static String describe(Duration duration) {

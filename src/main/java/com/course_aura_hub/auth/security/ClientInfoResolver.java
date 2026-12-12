@@ -22,6 +22,9 @@ import java.util.regex.Pattern;
 public class ClientInfoResolver {
 
     private static final String FORWARDED_FOR_HEADER = "X-Forwarded-For";
+    /** A random id the frontend keeps in a long-lived HttpOnly cookie, one per browser. */
+    public static final String DEVICE_ID_HEADER = "X-Device-Id";
+    private static final Pattern DEVICE_ID = Pattern.compile("^[A-Za-z0-9-]{16,64}$");
     private static final int MAX_USER_AGENT_LENGTH = 255;
     // IP literals only: anything else could make InetAddress perform a DNS lookup
     private static final Pattern IP_LITERAL = Pattern.compile("^[0-9a-fA-F:.]{2,45}$");
@@ -67,6 +70,19 @@ public class ClientInfoResolver {
         }
         HttpServletRequest request = servletAttributes.getRequest();
         return new ClientInfo(resolveClientIp(request), truncate(request.getHeader(HttpHeaders.USER_AGENT)));
+    }
+
+    /**
+     * The current request's device id, or null. It needs no trust: it only tells devices apart, and someone who
+     * could copy another browser's HttpOnly cookie already has that browser.
+     */
+    public String currentDeviceId() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof ServletRequestAttributes servletAttributes)) {
+            return null;
+        }
+        String deviceId = servletAttributes.getRequest().getHeader(DEVICE_ID_HEADER);
+        return deviceId != null && DEVICE_ID.matcher(deviceId).matches() ? deviceId : null;
     }
 
     private boolean isTrustedProxy(String address) {
