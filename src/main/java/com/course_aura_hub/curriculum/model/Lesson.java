@@ -81,6 +81,12 @@ public class Lesson {
     @Column(name = "quiz_shuffle", nullable = false)
     private boolean quizShuffle;
 
+    /** When learners may take ungraded practice rounds of this quiz. */
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "quiz_practice", nullable = false, columnDefinition = "text")
+    private QuizPractice quizPractice = QuizPractice.AFTER_PASS;
+
     /** Timed, pooled and shuffled quizzes are taken through a server-side session. */
     public boolean quizNeedsSession() {
         return quizTimeLimitMinutes != null || quizQuestionsPerAttempt != null || quizShuffle;

@@ -16,7 +16,9 @@ public record QuizRules(
         Integer retryCooldownMinutes,
         Integer timeLimitMinutes,
         Integer questionsPerAttempt,
-        boolean shuffle
+        boolean shuffle,
+        // off, after_pass or always: when learners may take ungraded practice rounds
+        String practice
 ) {
 
     public static QuizRules of(Lesson lesson) {
@@ -25,7 +27,8 @@ public record QuizRules(
                 lesson.getQuizRetryCooldownMinutes(),
                 lesson.getQuizTimeLimitMinutes(),
                 lesson.getQuizQuestionsPerAttempt(),
-                lesson.isQuizShuffle()
+                lesson.isQuizShuffle(),
+                lesson.getQuizPractice().apiValue()
         );
     }
 }
