@@ -64,7 +64,7 @@ class CheckoutExpiryIntegrationTest extends LearnerIntegrationTestSupport {
         orderService.expireStale(500);
     }
 
-    private String status(String orderNumber) {
+    private String orderStatus(String orderNumber) {
         return jdbcTemplate.queryForObject("select status from orders where order_number = ?", String.class, orderNumber);
     }
 
@@ -125,7 +125,7 @@ class CheckoutExpiryIntegrationTest extends LearnerIntegrationTestSupport {
         String again = JsonPath.read(checkout(learner, null), "$.data.orderNumber");
 
         assertThat(again).isNotEqualTo(number);
-        assertThat(status(again)).isEqualTo("PENDING");
+        assertThat(orderStatus(again)).isEqualTo("PENDING");
     }
 
     @Test
@@ -139,7 +139,7 @@ class CheckoutExpiryIntegrationTest extends LearnerIntegrationTestSupport {
         assertThat((String) JsonPath.read(reopened, "$.data.orderNumber")).isEqualTo(number);
         sweep();
 
-        assertThat(status(number)).isEqualTo("PENDING");
+        assertThat(orderStatus(number)).isEqualTo("PENDING");
         assertThat(expiryNotices(learner)).isZero();
     }
 
@@ -149,7 +149,7 @@ class CheckoutExpiryIntegrationTest extends LearnerIntegrationTestSupport {
         String number = JsonPath.read(checkout(learner, null), "$.data.orderNumber");
         lapse(number);
         sweep();
-        assertThat(status(number)).isEqualTo("EXPIRED");
+        assertThat(orderStatus(number)).isEqualTo("EXPIRED");
 
         String price = courseRepository.findBySlug(PAID_COURSE).map(Course::getPrice).orElseThrow().toPlainString();
         String payload = number + ":PAID:" + price + ":USD";
@@ -159,7 +159,7 @@ class CheckoutExpiryIntegrationTest extends LearnerIntegrationTestSupport {
                         .content(payload))
                 .andExpect(status().isOk());
 
-        assertThat(status(number)).isEqualTo("PAID");
+        assertThat(orderStatus(number)).isEqualTo("PAID");
         mockMvc.perform(as(learner, get("/api/v1/courses/" + PAID_COURSE)))
                 .andExpect(jsonPath("$.data.enrolled").value(true));
     }
