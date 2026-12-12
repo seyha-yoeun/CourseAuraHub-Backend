@@ -20,6 +20,8 @@ public record OrderResponse(
         String checkoutUrl,
         Instant createdAt,
         Instant paidAt,
-        Instant refundedAt
+        Instant refundedAt,
+        // When a pending checkout expires; null once paid, failed or cancelled
+        Instant expiresAt
 ) {
 }

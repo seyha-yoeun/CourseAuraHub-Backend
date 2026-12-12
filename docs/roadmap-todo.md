@@ -69,7 +69,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   - an admin "replay webhook" button
 
   This tests pending orders, duplicate webhooks and refunds before a real provider exists.
-- [ ] **Checkout expiry** (S, P1)
+- [x] **Checkout expiry** (S, P1) — done in `feat/checkout-expiry` (+ `feat/fe-checkout-expiry`); `PAYMENT_CHECKOUT_EXPIRY`, 30 minutes by default
   Orders left pending for N minutes expire, release any reserved coupon, and tell the learner.
 - [ ] **Abandoned cart reminders** (S, P1)
   Items left in the cart for 24 hours get one email or push, at most once a week.
