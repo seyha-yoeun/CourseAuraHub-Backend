@@ -1,4 +1,4 @@
--- V0100: Each person's language for emails and notifications. Null follows the platform default
+-- V0102: Each person's language for emails and notifications. Null follows the platform default
 -- (platform_settings.default_language), so changing the default reaches everyone who never chose.
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS language varchar(5);
