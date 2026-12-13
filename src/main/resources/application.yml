@@ -237,6 +237,10 @@ app:
     repeat-days: ${REMINDER_REPEAT_DAYS:14}
     batch-size: ${REMINDER_BATCH_SIZE:500}
 
+  recommendations:
+    # Nightly ranking of each learner's recommendations. Default: 02:15, server time
+    precompute-cron: ${RECOMMENDATIONS_PRECOMPUTE_CRON:0 15 2 * * *}
+
   push:
     # Browser push (Web Push with VAPID). Leave the keys empty to turn it off. Generate them once, for example with
     # `npx web-push generate-vapid-keys`, and never change them: that invalidates every browser subscription.
