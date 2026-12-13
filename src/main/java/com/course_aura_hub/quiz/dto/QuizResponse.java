@@ -20,7 +20,9 @@ public record QuizResponse(
         // A timed, pooled or shuffled quiz shows its questions only after POST .../quiz/start
         boolean startRequired,
         // Deadline of the attempt in progress; null when untimed or not started
-        Instant expiresAt
+        Instant expiresAt,
+        // Whether this learner may take ungraded practice rounds now (GET .../quiz/practice)
+        boolean practiceAvailable
 ) {
 
     public record Question(Integer id, String prompt, List<Option> options) {

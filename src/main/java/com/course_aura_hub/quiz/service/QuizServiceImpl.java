@@ -6,6 +6,7 @@ import com.course_aura_hub.common.exception.ResourceNotFoundException;
 import com.course_aura_hub.curriculum.dto.LessonProgressResponse;
 import com.course_aura_hub.curriculum.model.Lesson;
 import com.course_aura_hub.curriculum.model.LessonType;
+import com.course_aura_hub.curriculum.model.QuizPractice;
 import com.course_aura_hub.curriculum.repository.LessonRepository;
 import com.course_aura_hub.curriculum.service.LessonAvailability;
 import com.course_aura_hub.curriculum.service.LessonProgressService;
@@ -14,6 +15,7 @@ import com.course_aura_hub.quiz.dto.QuizAdminRequest;
 import com.course_aura_hub.quiz.dto.QuizAdminResponse;
 import com.course_aura_hub.quiz.dto.QuizAttemptGrantRequest;
 import com.course_aura_hub.quiz.dto.QuizAttemptGrantResponse;
+import com.course_aura_hub.quiz.dto.QuizPracticeDtos;
 import com.course_aura_hub.quiz.dto.QuizResponse;
 import com.course_aura_hub.quiz.dto.QuizResultResponse;
 import com.course_aura_hub.quiz.dto.QuizRules;
@@ -228,6 +230,93 @@ public class QuizServiceImpl implements QuizService {
 
     @Override
     @Transactional(readOnly = true)
+    public QuizPracticeDtos.Round practiceRound(String email, Integer lessonId, Integer count) {
+        Lesson lesson = findQuizLesson(lessonId);
+        Student student = requireEnrollment(email, lesson);
+        boolean passed = requirePractice(lesson, student);
+
+        List<QuizQuestion> pool = questionRepository.findByLessonIdOrderByPositionAsc(lessonId);
+        if (pool.isEmpty()) {
+            throw new BusinessRuleException("This quiz has no questions yet");
+        }
+        int wanted = count != null ? count
+                : lesson.getQuizQuestionsPerAttempt() != null ? lesson.getQuizQuestionsPerAttempt() : pool.size();
+        List<QuizQuestion> drawn = new ArrayList<>(pool);
+        Collections.shuffle(drawn, RANDOM);
+        drawn = drawn.subList(0, Math.max(1, Math.min(wanted, pool.size())));
+
+        return new QuizPracticeDtos.Round(
+                lessonId,
+                drawn.stream()
+                        .map(question -> new QuizResponse.Question(
+                                question.getId(), question.getPrompt(), options(question, RANDOM.nextLong())))
+                        .toList(),
+                pool.size(),
+                passed
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public QuizPracticeDtos.Result checkPractice(String email, Integer lessonId, Map<Integer, Integer> answers) {
+        Lesson lesson = findQuizLesson(lessonId);
+        Student student = requireEnrollment(email, lesson);
+        boolean passed = requirePractice(lesson, student);
+
+        Map<Integer, QuizQuestion> pool = questionRepository.findByLessonIdOrderByPositionAsc(lessonId).stream()
+                .collect(Collectors.toMap(QuizQuestion::getId, Function.identity()));
+        if (!pool.keySet().containsAll(answers.keySet())) {
+            throw new BusinessRuleException("Some of these questions aren't in this quiz any more; start a new round");
+        }
+
+        List<QuizPracticeDtos.QuestionResult> results = answers.entrySet().stream()
+                .map(answer -> {
+                    QuizQuestion question = pool.get(answer.getKey());
+                    return new QuizPracticeDtos.QuestionResult(
+                            question.getId(),
+                            answer.getValue(),
+                            isCorrect(question, answer.getValue()),
+                            passed ? correctOptionId(question) : null,
+                            passed ? question.getExplanation() : null);
+                })
+                .toList();
+        int correctCount = (int) results.stream().filter(QuizPracticeDtos.QuestionResult::correct).count();
+        return new QuizPracticeDtos.Result(
+                Math.round(correctCount * 100f / results.size()), correctCount, results.size(), passed, results);
+    }
+
+    /**
+     * Practice follows the quiz's setting and never runs beside a graded attempt in progress, where it would let a
+     * learner check answers mid-quiz. Returns whether the learner has passed, which reveals answers.
+     */
+    private boolean requirePractice(Lesson lesson, Student student) {
+        lessonAvailability.requireAvailable(lesson, student.getId());
+        boolean passed = attemptRepository.existsByStudentIdAndLessonIdAndPassedTrue(student.getId(), lesson.getId());
+        switch (lesson.getQuizPractice()) {
+            case OFF -> throw new BusinessRuleException("This quiz has no practice mode");
+            case AFTER_PASS -> {
+                if (!passed) {
+                    throw new BusinessRuleException("Pass the quiz first, then practise it as often as you like");
+                }
+            }
+            case ALWAYS -> {
+            }
+        }
+        boolean inProgress = sessionRepository.findByStudentIdAndLessonIdAndSubmittedAtIsNull(student.getId(), lesson.getId())
+                .filter(session -> !session.isExpired(Instant.now()))
+                .isPresent();
+        if (inProgress) {
+            throw new BusinessRuleException("Finish your quiz attempt before practising");
+        }
+        return passed;
+    }
+
+    private static boolean practiceAvailable(Lesson lesson, boolean passed) {
+        return lesson.getQuizPractice() == QuizPractice.ALWAYS || (lesson.getQuizPractice() == QuizPractice.AFTER_PASS && passed);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public QuizAdminResponse findForAdmin(Integer lessonId) {
         return toAdminResponse(findQuizLesson(lessonId), questionRepository.findByLessonIdOrderByPositionAsc(lessonId));
     }
@@ -275,6 +364,7 @@ public class QuizServiceImpl implements QuizService {
         lesson.setQuizTimeLimitMinutes(request.timeLimitMinutes());
         lesson.setQuizQuestionsPerAttempt(request.questionsPerAttempt());
         lesson.setQuizShuffle(Boolean.TRUE.equals(request.shuffle()));
+        lesson.setQuizPractice(QuizPractice.parse(request.practice()));
         List<QuizQuestion> saved = questionRepository.saveAll(questions);
 
         log.info("Saved quiz lessonId={} questions={} rules={}", lessonId, saved.size(), QuizRules.of(lesson));
@@ -365,6 +455,7 @@ public class QuizServiceImpl implements QuizService {
                                            QuizSession session, boolean startRequired, Instant expiresAt) {
         boolean shuffleOptions = lesson.isQuizShuffle() && session != null;
         AttemptState state = attemptState(lesson, student.getId());
+        boolean passed = attemptRepository.existsByStudentIdAndLessonIdAndPassedTrue(student.getId(), lesson.getId());
         return new QuizResponse(
                 lesson.getId(),
                 lesson.getQuizPassPercent(),
@@ -376,12 +467,13 @@ public class QuizServiceImpl implements QuizService {
                         .toList(),
                 state.used(),
                 attemptRepository.findBestScore(student.getId(), lesson.getId()),
-                attemptRepository.existsByStudentIdAndLessonIdAndPassedTrue(student.getId(), lesson.getId()),
+                passed,
                 QuizRules.of(lesson),
                 state.remaining(),
                 state.nextAttemptAt(),
                 startRequired,
-                expiresAt
+                expiresAt,
+                practiceAvailable(lesson, passed)
         );
     }
 

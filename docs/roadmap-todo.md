@@ -69,7 +69,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   - an admin "replay webhook" button
 
   This tests pending orders, duplicate webhooks and refunds before a real provider exists.
-- [ ] **Checkout expiry** (S, P1)
+- [x] **Checkout expiry** (S, P1) — done in `feat/checkout-expiry` (+ `feat/fe-checkout-expiry`); `PAYMENT_CHECKOUT_EXPIRY`, 30 minutes by default
   Orders left pending for N minutes expire, release any reserved coupon, and tell the learner.
 - [ ] **Abandoned cart reminders** (S, P1)
   Items left in the cart for 24 hours get one email or push, at most once a week.
@@ -123,7 +123,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   - skipping courses whose prerequisites aren't met
   - mixing in trending courses for new users
   - a nightly precompute
-- [ ] **Practice mode for quizzes** (S, P1)
+- [x] **Practice mode for quizzes** (S, P1) — done in `feat/quiz-practice` (+ `feat/fe-quiz-practice`); per quiz: off, after passing (default) or always
   Unlimited ungraded attempts, with questions drawn at random from a pool.
 - [ ] **Review my mistakes** (M, P1)
   A deck of every quiz question I got wrong, brought back with spaced repetition until I get it right.

@@ -27,7 +27,7 @@ import java.util.Set;
 public class ExportServiceImpl implements ExportService {
 
     private static final int FETCH_SIZE = 500;
-    private static final Set<String> ORDER_STATUSES = Set.of("PENDING", "PAID", "FAILED", "CANCELLED", "REFUNDED");
+    private static final Set<String> ORDER_STATUSES = Set.of("PENDING", "PAID", "FAILED", "CANCELLED", "REFUNDED", "EXPIRED");
     private static final Timestamp EARLIEST = Timestamp.valueOf("1970-01-01 00:00:00");
     private static final Timestamp LATEST = Timestamp.valueOf("9999-12-31 00:00:00");
 

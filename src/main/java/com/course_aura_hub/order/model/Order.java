@@ -93,6 +93,10 @@ public class Order {
     @Column(name = "refunded_at")
     private Instant refundedAt;
 
+    /** When a pending checkout lapses; see {@code CheckoutExpiryJob}. */
+    @Column(name = "expires_at")
+    private Instant expiresAt;
+
     /** Bought for someone else: paying issues a gift code instead of enrolling the buyer. */
     @Builder.Default
     @Column(name = "gift", nullable = false)

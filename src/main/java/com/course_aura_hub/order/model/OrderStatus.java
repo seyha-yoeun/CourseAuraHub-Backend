@@ -5,5 +5,7 @@ public enum OrderStatus {
     PAID,
     FAILED,
     CANCELLED,
-    REFUNDED
+    REFUNDED,
+    /** Left unpaid past its checkout window; a payment that still arrives is honoured. */
+    EXPIRED
 }

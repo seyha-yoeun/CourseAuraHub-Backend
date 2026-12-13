@@ -21,6 +21,7 @@ import com.course_aura_hub.notification.model.NotificationType;
 import com.course_aura_hub.notification.service.NotificationService;
 import com.course_aura_hub.order.dto.AdminOrderPageResponse;
 import com.course_aura_hub.order.dto.AdminOrderResponse;
+import com.course_aura_hub.order.config.PaymentProperties;
 import com.course_aura_hub.order.dto.OrderResponse;
 import com.course_aura_hub.prerequisite.service.PrerequisiteService;
 import com.course_aura_hub.order.model.Order;
@@ -51,8 +52,11 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -81,6 +85,7 @@ public class OrderServiceImpl implements OrderService {
     private final ApplicationEventPublisher eventPublisher;
     private final PrerequisiteService prerequisiteService;
     private final ObjectProvider<PaymentEventHandler> paymentEventHandlers;
+    private final PaymentProperties paymentProperties;
 
     @Override
     @Transactional
@@ -121,6 +126,8 @@ public class OrderServiceImpl implements OrderService {
                     && Objects.equals(order.getProvider(), provider)
                     && order.getAmount().compareTo(quote.finalAmount()) == 0
                     && order.getCurrency().equals(currency)) {
+                // Coming back to pay gives the checkout a fresh window
+                order.setExpiresAt(checkoutDeadline());
                 return order;
             }
             order.setStatus(OrderStatus.CANCELLED);
@@ -138,6 +145,7 @@ public class OrderServiceImpl implements OrderService {
                 .amount(quote.finalAmount())
                 .currency(currency)
                 .status(OrderStatus.PENDING)
+                .expiresAt(checkoutDeadline())
                 .provider(provider)
                 .build();
         return orderRepository.save(order);
@@ -172,6 +180,8 @@ public class OrderServiceImpl implements OrderService {
                 .currency(currency)
                 .build());
 
+        // A cart's orders share one payment, so they expire together
+        Instant deadline = checkoutDeadline();
         BigDecimal total = BigDecimal.ZERO;
         for (Course course : courses) {
             CouponQuote quote = course == couponCourse
@@ -189,6 +199,7 @@ public class OrderServiceImpl implements OrderService {
                     .amount(quote.finalAmount())
                     .currency(currency)
                     .status(OrderStatus.PENDING)
+                    .expiresAt(deadline)
                     .provider(provider)
                     .build());
         }
@@ -417,6 +428,45 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
+    public int expireStale(int limit) {
+        List<Order> expired = orderRepository.findExpiredForUpdate(limit);
+        if (expired.isEmpty()) {
+            return 0;
+        }
+        // One message per checkout: a cart's orders share one payment
+        Map<Object, List<Order>> checkouts = new LinkedHashMap<>();
+        for (Order order : expired) {
+            order.setStatus(OrderStatus.EXPIRED);
+            order.setCheckoutUrl(null);
+            Object checkout = order.getGroup() == null ? order.getOrderNumber() : order.getGroup().getId();
+            checkouts.computeIfAbsent(checkout, key -> new ArrayList<>()).add(order);
+        }
+        checkouts.values().forEach(this::notifyExpired);
+        log.info("Expired {} unpaid orders across {} checkouts", expired.size(), checkouts.size());
+        return expired.size();
+    }
+
+    private void notifyExpired(List<Order> orders) {
+        Order first = orders.getFirst();
+        long minutes = Math.max(1, paymentProperties.checkoutExpiry().toMinutes());
+        if (orders.size() == 1) {
+            notifyLearner(first, NotificationType.PAYMENT_FAILED, "Checkout expired",
+                    "Your checkout for " + first.getCourse().getTitle() + " wasn't paid within " + minutes
+                            + " minutes, so it expired. Nothing was charged; start again whenever you're ready.");
+            return;
+        }
+        notificationService.notifyStudent(first.getStudent().getId(), NotificationType.PAYMENT_FAILED, "Checkout expired",
+                "Your checkout for " + orders.size() + " courses wasn't paid within " + minutes
+                        + " minutes, so it expired. Nothing was charged; check out from your cart again whenever you're ready.",
+                "/cart");
+    }
+
+    private Instant checkoutDeadline() {
+        return Instant.now().plus(paymentProperties.checkoutExpiry());
+    }
+
+    @Override
+    @Transactional
     public void applyPaymentEvent(PaymentEvent event) {
         // Payments other modules own, such as subscriptions, share the provider and its webhook
         Optional<PaymentEventHandler> handler = paymentEventHandlers.orderedStream()
@@ -535,6 +585,7 @@ public class OrderServiceImpl implements OrderService {
                 .amount(price)
                 .currency(currency)
                 .status(OrderStatus.PENDING)
+                .expiresAt(checkoutDeadline())
                 .provider(provider)
                 .gift(true)
                 .build());
@@ -645,7 +696,8 @@ public class OrderServiceImpl implements OrderService {
                 order.getCheckoutUrl(),
                 order.getCreatedAt(),
                 order.getPaidAt(),
-                order.getRefundedAt()
+                order.getRefundedAt(),
+                order.getStatus() == OrderStatus.PENDING ? order.getExpiresAt() : null
         );
     }
 

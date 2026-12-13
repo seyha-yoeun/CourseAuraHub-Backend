@@ -28,6 +28,19 @@ public interface OrderRepository extends JpaRepository<Order, Integer> {
     @Query("select o from Order o where o.group.id = :groupId order by o.id")
     List<Order> findByGroupIdForUpdate(@Param("groupId") Integer groupId);
 
+    /**
+     * Pending orders whose checkout window has passed, judged by the database clock. Rows another instance holds are
+     * skipped, and a cart's orders come together so its learner hears about it once.
+     */
+    @Query(value = """
+            select * from orders
+            where status = 'PENDING' and expires_at < now()
+            order by group_id nulls last, expires_at, id
+            limit :limit
+            for update skip locked
+            """, nativeQuery = true)
+    List<Order> findExpiredForUpdate(@Param("limit") int limit);
+
     /** The learner's own open checkout for a course; gift checkouts are separate. */
     Optional<Order> findByStudentIdAndCourseIdAndStatusAndGiftFalse(Integer studentId, Integer courseId, OrderStatus status);
 

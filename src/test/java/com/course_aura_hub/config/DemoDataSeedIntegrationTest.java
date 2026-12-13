@@ -104,7 +104,7 @@ class DemoDataSeedIntegrationTest {
             assertThat(count("select count(*) from " + table)).as(table).isPositive();
         }
         assertThat(count("select count(*) from users where email not like '%@demo.courseaurahub.io'")).isZero();
-        assertThat(count("select count(distinct status) from orders")).isEqualTo(5);
+        assertThat(count("select count(distinct status) from orders")).isEqualTo(6);
         assertThat(count("select count(distinct status) from subscriptions")).isEqualTo(5);
         assertThat(count("select count(distinct status) from courses")).isEqualTo(4);
     }
