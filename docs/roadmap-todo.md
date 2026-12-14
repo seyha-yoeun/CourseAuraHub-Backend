@@ -117,7 +117,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 
 ## 4. Learning experience
 
-- [ ] **Improve recommendations** (M, P1)
+- [x] **Improve recommendations** (M, P1) — done in `feat/improve-recommendations` (+ `feat/fe-improve-recommendations`); nightly ranking at 02:15 (`RECOMMENDATIONS_PRECOMPUTE_CRON`)
   The `recommendation` module exists. Add:
   - "because you finished X"
   - skipping courses whose prerequisites aren't met

@@ -3,6 +3,7 @@ package com.course_aura_hub.config;
 import com.course_aura_hub.auth.security.TokenHasher;
 import com.course_aura_hub.auth.security.mfa.Base32;
 import com.course_aura_hub.auth.security.mfa.MfaSecretCipher;
+import com.course_aura_hub.recommendation.service.RecommendationPrecomputer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -66,6 +67,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final PasswordEncoder passwordEncoder;
     private final TokenHasher tokenHasher;
     private final MfaSecretCipher secretCipher;
+    private final RecommendationPrecomputer recommendationPrecomputer;
 
     @Override
     public void run(ApplicationArguments args) {
@@ -85,7 +87,10 @@ public class DemoDataSeeder implements ApplicationRunner {
                 Duration.ofNanos(System.nanoTime() - started).toMillis());
     }
 
-    /** Wipes every table, runs the script, finishes the hashes and records the run, all in one transaction. */
+    /**
+     * Wipes every table, runs the script, finishes the hashes, ranks recommendations and records the run, all in one
+     * transaction.
+     */
     void seed() {
         log.warn("Seeding demo data: emptying every table first");
         truncateAll();
@@ -94,6 +99,8 @@ public class DemoDataSeeder implements ApplicationRunner {
         rehash("calendar_tokens", "user_id", "token_hash", token -> tokenHasher.hash("calendar-feed", token));
         rehash("organization_invites", "id", "token_hash", token -> tokenHasher.hash("organization-invite", token));
         enrollTwoFactorAccount();
+        // The ranking the nightly job would leave, so the demo doesn't wait for 02:15
+        recommendationPrecomputer.precompute();
         jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS " + MARKER_TABLE + " (seeded_at timestamptz NOT NULL DEFAULT now(), script text NOT NULL)");
         jdbcTemplate.update("INSERT INTO " + MARKER_TABLE + " (script) VALUES (?)", SCRIPT);
     }
