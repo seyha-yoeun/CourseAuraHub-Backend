@@ -12,6 +12,8 @@ import com.course_aura_hub.auth.model.TokenPurpose;
 import com.course_aura_hub.auth.model.User;
 import com.course_aura_hub.auth.repository.OAuthIdentityRepository;
 import com.course_aura_hub.auth.repository.UserRepository;
+import com.course_aura_hub.auth.security.ClientInfoResolver;
+import com.course_aura_hub.common.i18n.Language;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -41,6 +43,7 @@ public class OAuth2Service {
     private final OneTimeTokenService oneTimeTokenService;
     private final MfaService mfaService;
     private final AuthAuditService auditService;
+    private final ClientInfoResolver clientInfoResolver;
 
     /**
      * @throws OAuth2LoginException with a client-safe reason when the login cannot complete
@@ -99,6 +102,8 @@ public class OAuth2Service {
         if (existing.isEmpty()) {
             User user = userMapper.toEntity(profile);
             user.setEmail(email);
+            Language language = clientInfoResolver.currentLanguage();
+            user.setLanguage(language == null ? null : language.code());
             user.setEmailVerified(profile.emailVerified());
             user.setEmailVerifiedAt(profile.emailVerified() ? now : null);
             user = userRepository.saveAndFlush(user);

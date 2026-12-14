@@ -9,6 +9,8 @@ import com.course_aura_hub.auth.model.AuditEventType;
 import com.course_aura_hub.auth.model.TokenPurpose;
 import com.course_aura_hub.auth.model.User;
 import com.course_aura_hub.auth.repository.UserRepository;
+import com.course_aura_hub.auth.security.ClientInfoResolver;
+import com.course_aura_hub.common.i18n.Language;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -34,6 +36,7 @@ public class RegistrationServiceImpl implements RegistrationService {
     private final OneTimeTokenService oneTimeTokenService;
     private final RefreshSessionService refreshSessionService;
     private final AuthAuditService auditService;
+    private final ClientInfoResolver clientInfoResolver;
 
     @Override
     @Transactional
@@ -48,6 +51,9 @@ public class RegistrationServiceImpl implements RegistrationService {
             user.setEmail(email);
             user.setPassword(encodedPassword);
             user.setEmailVerified(false);
+            // The language the person signed up in, so even the verification code arrives in it
+            Language language = clientInfoResolver.currentLanguage();
+            user.setLanguage(language == null ? null : language.code());
             user = userRepository.saveAndFlush(user);
             log.info("Created pending local account: {}", email);
             auditService.record(AuthAuditEntry.success(AuditEventType.REGISTRATION, user).reason("NEW_ACCOUNT").build());

@@ -116,6 +116,11 @@ public class AuthFacadeImpl implements AuthFacade {
     }
 
     @Override
+    public UserResponse updateLanguage(String email, String language) {
+        return authService.updateLanguage(email, language);
+    }
+
+    @Override
     public AuthResponse changePassword(UUID userId, ChangePasswordRequest request) {
         log.info("Facade orchestrating password change");
         AuthResponse response = authService.changePassword(userId, request.currentPassword(), request.newPassword());

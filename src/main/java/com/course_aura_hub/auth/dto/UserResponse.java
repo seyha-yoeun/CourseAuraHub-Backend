@@ -32,6 +32,10 @@ public record UserResponse(
         boolean mfaEnabled,
 
         @Schema(description = "Profile avatar URL, if set", example = "https://example.com/avatar.png")
-        String imageUrl
+        String imageUrl,
+
+        @Schema(description = "Language for emails and notifications: en or km; null follows the platform default",
+                example = "km")
+        String language
 ) {
 }

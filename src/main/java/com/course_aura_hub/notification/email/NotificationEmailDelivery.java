@@ -2,6 +2,8 @@ package com.course_aura_hub.notification.email;
 
 import com.course_aura_hub.common.email.EmailDeliveryException;
 import com.course_aura_hub.common.email.EmailSender;
+import com.course_aura_hub.common.i18n.Language;
+import com.course_aura_hub.common.i18n.UserLanguages;
 import com.course_aura_hub.notification.dto.NotificationResponse;
 import com.course_aura_hub.notification.model.NotificationType;
 import lombok.RequiredArgsConstructor;
@@ -34,11 +36,12 @@ public class NotificationEmailDelivery {
     private final NotificationEmailRenderer renderer;
     private final NotificationEmailService preferences;
     private final NotificationEmailProperties properties;
+    private final UserLanguages userLanguages;
 
-    private record Recipient(UUID id, String email, String firstName) {
+    private record Recipient(UUID id, String email, String firstName, Language language) {
     }
 
-    private record Pending(long id, UUID userId, String email, String firstName, NotificationType type,
+    private record Pending(long id, UUID userId, String email, String firstName, Language language, NotificationType type,
                            NotificationEmailRenderer.Item item) {
     }
 
@@ -57,7 +60,7 @@ public class NotificationEmailDelivery {
             NotificationEmailRenderer.Item item =
                     new NotificationEmailRenderer.Item(notification.title(), notification.message(), notification.link());
             if (send(renderer.single(recipient.email(), recipient.firstName(), item,
-                    preferences.unsubscribeUrl(recipient.id(), type)), recipient.id())) {
+                    preferences.unsubscribeUrl(recipient.id(), type), recipient.language()), recipient.id())) {
                 markEmailed(List.of(notification.id()));
             }
         }
@@ -69,8 +72,9 @@ public class NotificationEmailDelivery {
             return 0;
         }
         Map<UUID, List<Pending>> byUser = new LinkedHashMap<>();
+        Language fallback = userLanguages.platformDefault();
         jdbcTemplate.query("""
-                select n.id, n.user_id, u.email, u.first_name, n.type, n.title, n.message, n.link
+                select n.id, n.user_id, u.email, u.first_name, u.language, n.type, n.title, n.message, n.link
                 from notifications n
                 join users u on u.id = n.user_id
                 where n.read_at is null and n.emailed_at is null and n.created_at > ?
@@ -84,8 +88,10 @@ public class NotificationEmailDelivery {
                 return;
             }
             UUID userId = rs.getObject("user_id", UUID.class);
+            Language language = Language.parse(rs.getString("language"));
             byUser.computeIfAbsent(userId, id -> new ArrayList<>()).add(new Pending(
-                    rs.getLong("id"), userId, rs.getString("email"), rs.getString("first_name"), type,
+                    rs.getLong("id"), userId, rs.getString("email"), rs.getString("first_name"),
+                    language == null ? fallback : language, type,
                     new NotificationEmailRenderer.Item(rs.getString("title"), rs.getString("message"), rs.getString("link"))));
         }, Timestamp.from(java.time.Instant.now().minus(java.time.Duration.ofDays(DIGEST_WINDOW_DAYS))));
 
@@ -102,7 +108,7 @@ public class NotificationEmailDelivery {
             List<NotificationEmailRenderer.Item> shown = digest.stream()
                     .limit(properties.digestMaxItems()).map(Pending::item).toList();
             boolean delivered = send(renderer.digest(first.email(), first.firstName(), shown, digest.size() - shown.size(),
-                    preferences.unsubscribeUrl(entry.getKey(), null)), entry.getKey());
+                    preferences.unsubscribeUrl(entry.getKey(), null), first.language()), entry.getKey());
             if (delivered) {
                 // Everything considered is marked, so a long backlog doesn't come back tomorrow
                 markEmailed(digest.stream().map(Pending::id).toList());
@@ -115,9 +121,14 @@ public class NotificationEmailDelivery {
 
     private List<Recipient> recipients(Collection<UUID> userIds) {
         String placeholders = String.join(",", java.util.Collections.nCopies(userIds.size(), "?"));
+        Language fallback = userLanguages.platformDefault();
         return jdbcTemplate.query(
-                "select id, email, first_name from users where enabled and email_verified and id in (" + placeholders + ")",
-                (rs, row) -> new Recipient(rs.getObject("id", UUID.class), rs.getString("email"), rs.getString("first_name")),
+                "select id, email, first_name, language from users where enabled and email_verified and id in (" + placeholders + ")",
+                (rs, row) -> {
+                    Language language = Language.parse(rs.getString("language"));
+                    return new Recipient(rs.getObject("id", UUID.class), rs.getString("email"), rs.getString("first_name"),
+                            language == null ? fallback : language);
+                },
                 userIds.toArray());
     }
 

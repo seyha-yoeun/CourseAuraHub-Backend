@@ -1,6 +1,7 @@
 package com.course_aura_hub.auth.security;
 
 import com.course_aura_hub.auth.config.AuthSecurityProperties;
+import com.course_aura_hub.common.i18n.Language;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.web.util.matcher.IpAddressMatcher;
@@ -83,6 +84,15 @@ public class ClientInfoResolver {
         }
         String deviceId = servletAttributes.getRequest().getHeader(DEVICE_ID_HEADER);
         return deviceId != null && DEVICE_ID.matcher(deviceId).matches() ? deviceId : null;
+    }
+
+    /** The request's preferred language from Accept-Language, if it's one the backend writes in. */
+    public Language currentLanguage() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof ServletRequestAttributes servletAttributes)) {
+            return null;
+        }
+        return Language.fromAcceptLanguage(servletAttributes.getRequest().getHeader(HttpHeaders.ACCEPT_LANGUAGE));
     }
 
     private boolean isTrustedProxy(String address) {

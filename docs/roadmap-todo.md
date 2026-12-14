@@ -239,7 +239,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 
 ## 10. Search, language and content
 
-- [ ] **Emails and notifications in Khmer** (M, P0)
+- [x] **Emails and notifications in Khmer** (M, P0) — done in `feat/khmer-emails` (+ `feat/fe-khmer-emails`); Telegram bot command replies are still English
   A language setting per user; translated email templates and notification text. Everything the backend sends is
   English today.
 - [ ] **Course details in two languages** (M, P1)

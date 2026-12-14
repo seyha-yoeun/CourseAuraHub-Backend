@@ -75,6 +75,9 @@ public interface AuthFacade {
      */
     UserResponse getCurrentUser(String email);
 
+    /** Sets the language of the caller's emails and notifications. */
+    UserResponse updateLanguage(String email, String language);
+
     /**
      * Changes the password, signs out other sessions and returns a new session for the caller.
      */

@@ -15,6 +15,8 @@ import com.course_aura_hub.auth.model.AuditOutcome;
 import com.course_aura_hub.auth.model.SessionRevocationReason;
 import com.course_aura_hub.auth.model.User;
 import com.course_aura_hub.auth.repository.UserRepository;
+import com.course_aura_hub.common.exception.BusinessRuleException;
+import com.course_aura_hub.common.i18n.Language;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -112,6 +114,20 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT))
                 .orElseThrow(() -> new InvalidTokenException("User not found"));
         return userMapper.toUserResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public UserResponse updateLanguage(String email, String language) {
+        Language chosen = Language.parse(language);
+        if (chosen == null) {
+            throw new BusinessRuleException("Language must be en or km");
+        }
+        User user = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT))
+                .orElseThrow(() -> new InvalidTokenException("User not found"));
+        user.setLanguage(chosen.code());
+        log.info("Language set to {} for user: {}", chosen.code(), user.getEmail());
+        return userMapper.toUserResponse(userRepository.save(user));
     }
 
     @Override

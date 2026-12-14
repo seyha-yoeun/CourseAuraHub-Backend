@@ -70,6 +70,10 @@ public class User {
     @Column(name = "twitter", length = 100)
     private String twitter;
 
+    /** "en" or "km" for emails and notifications; null follows the platform default. */
+    @Column(name = "language", length = 5)
+    private String language;
+
     @Column(name = "enabled", nullable = false)
     @Builder.Default
     private boolean enabled = true;

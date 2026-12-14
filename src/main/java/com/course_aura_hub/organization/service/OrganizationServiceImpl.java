@@ -13,6 +13,8 @@ import com.course_aura_hub.common.exception.BusinessRuleException;
 import com.course_aura_hub.common.exception.DuplicateResourceException;
 import com.course_aura_hub.common.exception.ForbiddenActionException;
 import com.course_aura_hub.common.exception.ResourceNotFoundException;
+import com.course_aura_hub.common.i18n.Language;
+import com.course_aura_hub.common.i18n.UserLanguages;
 import com.course_aura_hub.common.security.Actor;
 import com.course_aura_hub.course.model.Course;
 import com.course_aura_hub.course.model.CourseStatus;
@@ -81,6 +83,7 @@ public class OrganizationServiceImpl implements OrganizationService {
     private final EmailSender emailSender;
     private final SecureTokenGenerator tokenGenerator;
     private final TokenHasher tokenHasher;
+    private final UserLanguages userLanguages;
     private final String inviteUrl;
 
     public OrganizationServiceImpl(
@@ -91,7 +94,7 @@ public class OrganizationServiceImpl implements OrganizationService {
             StudentCourseRepository studentCourseRepository, LessonRepository lessonRepository,
             LessonProgressRepository progressRepository, CourseCertificateRepository certificateRepository,
             NotificationService notificationService, EmailSender emailSender, SecureTokenGenerator tokenGenerator,
-            TokenHasher tokenHasher,
+            TokenHasher tokenHasher, UserLanguages userLanguages,
             @Value("${app.organizations.invite-url:http://localhost:3000/organizations/join}") String inviteUrl
     ) {
         this.organizationRepository = organizationRepository;
@@ -111,6 +114,7 @@ public class OrganizationServiceImpl implements OrganizationService {
         this.emailSender = emailSender;
         this.tokenGenerator = tokenGenerator;
         this.tokenHasher = tokenHasher;
+        this.userLanguages = userLanguages;
         this.inviteUrl = inviteUrl;
     }
 
@@ -199,7 +203,9 @@ public class OrganizationServiceImpl implements OrganizationService {
                 .build());
         String link = UriComponentsBuilder.fromUriString(inviteUrl).queryParam("token", token).build().toUriString();
         // Queued in this transaction: the outbox sends it once the invite commits
-        sendInvite(email, organization.getName(), link, invite.getExpiresAt());
+        // In the invitee's language, or the inviter's when they have no account yet
+        sendInvite(email, organization.getName(), link, invite.getExpiresAt(),
+                userLanguages.ofEmail(email, userLanguages.of(actor.userId())));
         log.info("Organization invite created organizationId={} inviteId={}", organization.getId(), invite.getId());
         return new OrganizationDtos.Invite(invite.getId(), email, role.name().toLowerCase(Locale.ROOT), invite.getExpiresAt(), link);
     }
@@ -358,16 +364,33 @@ public class OrganizationServiceImpl implements OrganizationService {
         return organizationRepository.findBySlug(slug).orElseThrow(() -> ResourceNotFoundException.of("Organization", slug));
     }
 
-    private void sendInvite(String email, String organizationName, String link, Instant expiresAt) {
-        String text = "You've been invited to join " + organizationName + " on CourseAuraHub.\n\n"
-                + "Sign in or create an account with this email address, then open this link to join:\n" + link
-                + "\n\nThe invitation expires in 14 days.";
-        String html = "<p>You've been invited to join <strong>" + org.springframework.web.util.HtmlUtils.htmlEscape(organizationName)
-                + "</strong> on CourseAuraHub.</p><p>Sign in or create an account with this email address, then "
-                + "<a href=\"" + org.springframework.web.util.HtmlUtils.htmlEscape(link) + "\">join the organization</a>.</p>"
-                + "<p>The invitation expires in 14 days.</p>";
+    private void sendInvite(String email, String organizationName, String link, Instant expiresAt, Language language) {
+        String name = org.springframework.web.util.HtmlUtils.htmlEscape(organizationName);
+        String href = org.springframework.web.util.HtmlUtils.htmlEscape(link);
+        String text;
+        String html;
+        String subject;
+        if (language == Language.KM) {
+            subject = "ចូលរួមជាមួយ " + organizationName + " នៅលើ CourseAuraHub";
+            text = "អ្នកត្រូវបានអញ្ជើងឱ្យចូលរួមជាមួយ " + organizationName + " នៅលើ CourseAuraHub។\n\n"
+                    + "សូមចូលគណនី ឬបង្កើតគណនីថ្មីដោយប្រើអាសយដ្ឋានអ៊ីមែលនេះ បន្ទាប់មកបើកតំណនេះដើម្បីចូលរួម៖\n" + link
+                    + "\n\nការអញ្ជើងនេះនឹងផុតកំណត់ក្នុងរយៈពេល 14 ថ្ងៃ។";
+            html = "<p>អ្នកត្រូវបានអញ្ជើងឱ្យចូលរួមជាមួយ <strong>" + name + "</strong> នៅលើ CourseAuraHub។</p>"
+                    + "<p>សូមចូលគណនី ឬបង្កើតគណនីថ្មីដោយប្រើអាសយដ្ឋានអ៊ីមែលនេះ បន្ទាប់មក "
+                    + "<a href=\"" + href + "\">ចូលរួមជាមួយស្ថាប័ន</a>។</p>"
+                    + "<p>ការអញ្ជើងនេះនឹងផុតកំណត់ក្នុងរយៈពេល 14 ថ្ងៃ។</p>";
+        } else {
+            subject = "Join " + organizationName + " on CourseAuraHub";
+            text = "You've been invited to join " + organizationName + " on CourseAuraHub.\n\n"
+                    + "Sign in or create an account with this email address, then open this link to join:\n" + link
+                    + "\n\nThe invitation expires in 14 days.";
+            html = "<p>You've been invited to join <strong>" + name
+                    + "</strong> on CourseAuraHub.</p><p>Sign in or create an account with this email address, then "
+                    + "<a href=\"" + href + "\">join the organization</a>.</p>"
+                    + "<p>The invitation expires in 14 days.</p>";
+        }
         try {
-            emailSender.send(new EmailMessage(email, "Join " + organizationName + " on CourseAuraHub", text, html, expiresAt));
+            emailSender.send(new EmailMessage(email, subject, text, html, expiresAt));
         } catch (EmailDeliveryException ex) {
             log.warn("Organization invite email not delivered");
         }

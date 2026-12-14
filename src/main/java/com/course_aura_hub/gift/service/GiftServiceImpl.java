@@ -7,6 +7,8 @@ import com.course_aura_hub.common.email.EmailSender;
 import com.course_aura_hub.common.exception.BusinessRuleException;
 import com.course_aura_hub.common.exception.DuplicateResourceException;
 import com.course_aura_hub.common.exception.ResourceNotFoundException;
+import com.course_aura_hub.common.i18n.Language;
+import com.course_aura_hub.common.i18n.UserLanguages;
 import com.course_aura_hub.course.model.Course;
 import com.course_aura_hub.course.model.CourseStatus;
 import com.course_aura_hub.course.repository.CourseRepository;
@@ -70,6 +72,7 @@ public class GiftServiceImpl implements GiftService {
     private final EmailSender emailSender;
     private final TokenHasher tokenHasher;
     private final AccessCodeCipher codeCipher;
+    private final UserLanguages userLanguages;
 
     @Override
     public OrderResponse sendGift(String email, GiftDtos.GiftRequest request) {
@@ -115,8 +118,10 @@ public class GiftServiceImpl implements GiftService {
             String course = code.getCourse().getTitle();
             String recipient = code.getRecipientEmail();
             String message = code.getMessage();
+            // In the recipient's language, or the giver's when the recipient has no account yet
+            Language giverLanguage = userLanguages.of(order.getStudent().getUser() == null ? null : order.getStudent().getUser().getId());
             // Queued in this transaction: the outbox sends it once the payment commits
-            sendGiftEmail(recipient, from, course, message, raw);
+            sendGiftEmail(recipient, from, course, message, raw, userLanguages.ofEmail(recipient, giverLanguage));
             notificationService.notifyStudent(order.getStudent().getId(), NotificationType.ENROLLED, "Gift sent",
                     "Your gift of %s is on its way to %s.".formatted(course, recipient), "/gifts");
             log.info("Gift code issued codeId={} order={}", code.getId(), order.getOrderNumber());
@@ -265,17 +270,24 @@ public class GiftServiceImpl implements GiftService {
         return "active";
     }
 
-    private void sendGiftEmail(String to, String from, String course, String message, String code) {
-        String text = from + " gave you the course \"" + course + "\" on CourseAuraHub.\n\n"
+    private void sendGiftEmail(String to, String from, String course, String message, String code, Language language) {
+        boolean khmer = language == Language.KM;
+        String gave = khmer ? " បានផ្ដល់វគ្គសិក្សា " : " gave you the course ";
+        String on = khmer ? " ឱ្យអ្នកនៅលើ CourseAuraHub។" : " on CourseAuraHub.";
+        String redeem = khmer ? "សូមចូលគណនី ឬបង្កើតគណនីថ្មី បន្ទាប់មកប្ដូរយកលេខកូដនេះ៖"
+                : "Sign in or create an account, then redeem this code:";
+        String validity = khmer ? "លេខកូដនេះប្រើបានរយៈពេលមួយឆ្នាំ។" : "The code works for one year.";
+        String subject = khmer ? from + " បានផ្ញើវគ្គសិក្សាមួយមកអ្នក" : from + " sent you a course";
+        String text = from + gave + "\"" + course + "\"" + on + "\n\n"
                 + (message == null ? "" : "\"" + message + "\"\n\n")
-                + "Sign in or create an account, then redeem this code:\n\n" + code + "\n\nThe code works for one year.";
-        String html = "<p>" + HtmlUtils.htmlEscape(from) + " gave you the course <strong>" + HtmlUtils.htmlEscape(course)
-                + "</strong> on CourseAuraHub.</p>"
+                + redeem + "\n\n" + code + "\n\n" + validity;
+        String html = "<p>" + HtmlUtils.htmlEscape(from) + HtmlUtils.htmlEscape(gave) + "<strong>" + HtmlUtils.htmlEscape(course)
+                + "</strong>" + HtmlUtils.htmlEscape(on) + "</p>"
                 + (message == null ? "" : "<blockquote>" + HtmlUtils.htmlEscape(message) + "</blockquote>")
-                + "<p>Sign in or create an account, then redeem this code:</p><p style=\"font-size:22px;font-weight:bold;letter-spacing:2px\">"
-                + code + "</p><p>The code works for one year.</p>";
+                + "<p>" + HtmlUtils.htmlEscape(redeem) + "</p><p style=\"font-size:22px;font-weight:bold;letter-spacing:2px\">"
+                + code + "</p><p>" + HtmlUtils.htmlEscape(validity) + "</p>";
         try {
-            emailSender.send(new EmailMessage(to, from + " sent you a course", text, html));
+            emailSender.send(new EmailMessage(to, subject, text, html));
         } catch (EmailDeliveryException ex) {
             log.warn("Gift email not delivered");
         }
