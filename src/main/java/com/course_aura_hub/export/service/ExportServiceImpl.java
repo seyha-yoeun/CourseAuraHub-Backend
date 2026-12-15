@@ -6,6 +6,7 @@ import com.course_aura_hub.course.model.Course;
 import com.course_aura_hub.course.service.CourseAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -14,7 +15,12 @@ import java.io.Writer;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -27,6 +33,8 @@ import java.util.Set;
 public class ExportServiceImpl implements ExportService {
 
     private static final int FETCH_SIZE = 500;
+    // A submitted assignment still waiting for its grade
+    private static final String PENDING = "pending";
     private static final Set<String> ORDER_STATUSES = Set.of("PENDING", "PAID", "FAILED", "CANCELLED", "REFUNDED", "EXPIRED");
     private static final Timestamp EARLIEST = Timestamp.valueOf("1970-01-01 00:00:00");
     private static final Timestamp LATEST = Timestamp.valueOf("9999-12-31 00:00:00");
@@ -178,6 +186,155 @@ public class ExportServiceImpl implements ExportService {
                 """, csv, 7, course.getId());
     }
 
+    @Override
+    public void courseGradebook(Writer out, Actor actor, String slug) {
+        Course course = managed(actor, slug);
+        Integer courseId = course.getId();
+        List<GradedItem> items = gradedItems(courseId);
+        Map<Integer, Map<String, String>> scores = scoresByLearner(courseId);
+
+        List<Object> header = new ArrayList<>(List.of("learner_name", "enrolled_at", "progress_percent",
+                "completed_lessons", "total_lessons", "completed", "completed_at", "certificate_number"));
+        Set<String> labels = new HashSet<>();
+        for (GradedItem item : items) {
+            header.add(uniqueLabel(item.label(), labels));
+        }
+        header.add("average_score");
+        CsvWriter csv = new CsvWriter(out).row(header.toArray());
+
+        forEachRow("""
+                with total as (
+                    select count(*) as n from lessons l join course_sections cs on cs.id = l.section_id
+                    where cs.course_id = ?
+                ),
+                done as (
+                    select lp.student_id, count(*) as n
+                    from lesson_progress lp
+                    join lessons l on l.id = lp.lesson_id
+                    join course_sections cs on cs.id = l.section_id
+                    where cs.course_id = ?
+                    group by lp.student_id
+                )
+                select s.id, s.name, e.enrolled_at,
+                       case when t.n = 0 then 0 else round(100.0 * coalesce(d.n, 0) / t.n) end,
+                       coalesce(d.n, 0), t.n, sc.completed,
+                       case when sc.completed then cc.issued_at end,
+                       cc.certificate_number
+                from student_courses sc
+                join students s on s.id = sc.student_id
+                left join enrollments e on e.student_id = sc.student_id and e.course_id = sc.course_id
+                left join course_certificates cc on cc.student_id = sc.student_id and cc.course_id = sc.course_id
+                left join done d on d.student_id = sc.student_id
+                cross join total t
+                where sc.course_id = ?
+                order by s.name, s.id
+                """, rs -> {
+            Map<String, String> mine = scores.getOrDefault(rs.getInt(1), Map.of());
+            List<Object> cells = new ArrayList<>(header.size());
+            for (int column = 2; column <= 9; column++) {
+                cells.add(rs.getObject(column));
+            }
+            long total = 0;
+            int scored = 0;
+            for (GradedItem item : items) {
+                String value = mine.get(item.key());
+                cells.add(value);
+                if (value != null && !PENDING.equals(value)) {
+                    total += Integer.parseInt(value);
+                    scored++;
+                }
+            }
+            // The mean of the items this learner has a score for; pending and untried items don't count
+            cells.add(scored == 0 ? null : Math.round((double) total / scored));
+            csv.row(cells.toArray());
+        }, courseId, courseId, courseId);
+    }
+
+    /**
+     * One gradebook column: a quiz with questions, an assignment, or a lesson's coding exercise. A lesson with both a
+     * quiz and an assignment gets a column for each.
+     */
+    private record GradedItem(int lessonId, String kind, String title) {
+
+        String key() {
+            return kind + ":" + lessonId;
+        }
+
+        String label() {
+            return switch (kind) {
+                case "quiz" -> "Quiz: " + title + " (best %)";
+                case "assignment" -> "Assignment: " + title + " (score)";
+                default -> "Code: " + title + " (best % of tests)";
+            };
+        }
+    }
+
+    private List<GradedItem> gradedItems(Integer courseId) {
+        return jdbcTemplate.query("""
+                select l.id, g.kind, l.title
+                from lessons l
+                join course_sections cs on cs.id = l.section_id
+                join lateral (
+                    select 'quiz' as kind, 1 as rank
+                    where l.type = 'QUIZ' and exists (select 1 from quiz_questions q where q.lesson_id = l.id)
+                    union all
+                    select 'assignment', 2 where exists (select 1 from assignments a where a.lesson_id = l.id)
+                    union all
+                    select 'code', 3
+                    where l.type = 'CODE' and exists (select 1 from code_exercises x where x.lesson_id = l.id)
+                ) g on true
+                where cs.course_id = ?
+                order by cs.position, l.position, l.id, g.rank
+                """, (rs, row) -> new GradedItem(rs.getInt(1), rs.getString(2), rs.getString(3)), courseId);
+    }
+
+    /**
+     * Each learner's result per graded item: the best quiz score, the assignment's grade ({@value #PENDING} while it
+     * waits for one) and the best share of a coding exercise's tests passed, all out of 100.
+     */
+    private Map<Integer, Map<String, String>> scoresByLearner(Integer courseId) {
+        Map<Integer, Map<String, String>> scores = new HashMap<>();
+        forEachRow("""
+                select qa.student_id, 'quiz:' || qa.lesson_id, max(qa.score_percent)::text
+                from quiz_attempts qa
+                join lessons l on l.id = qa.lesson_id
+                join course_sections cs on cs.id = l.section_id
+                where cs.course_id = ?
+                group by qa.student_id, qa.lesson_id
+                union all
+                select sub.student_id, 'assignment:' || a.lesson_id,
+                       case when sub.status = 'GRADED' and sub.score is not null then sub.score::text else 'pending' end
+                from assignment_submissions sub
+                join assignments a on a.id = sub.assignment_id
+                join lessons l on l.id = a.lesson_id
+                join course_sections cs on cs.id = l.section_id
+                where cs.course_id = ?
+                union all
+                select c.student_id, 'code:' || c.lesson_id,
+                       max(round(100.0 * c.passed_tests / nullif(c.total_tests, 0)))::int::text
+                from code_submissions c
+                join lessons l on l.id = c.lesson_id
+                join course_sections cs on cs.id = l.section_id
+                where cs.course_id = ?
+                group by c.student_id, c.lesson_id
+                """, rs -> {
+            String value = rs.getString(3);
+            if (value != null) {
+                scores.computeIfAbsent(rs.getInt(1), id -> new HashMap<>()).put(rs.getString(2), value);
+            }
+        }, courseId, courseId, courseId);
+        return scores;
+    }
+
+    /** Two lessons may share a title; their columns become "Title", "Title #2" and so on. */
+    private static String uniqueLabel(String label, Set<String> used) {
+        String unique = label;
+        for (int copy = 2; !used.add(unique); copy++) {
+            unique = label + " #" + copy;
+        }
+        return unique;
+    }
+
     private Course managed(Actor actor, String slug) {
         Course course = courseAccess.requireCourse(slug);
         courseAccess.requireManager(course, actor);
@@ -185,6 +342,17 @@ public class ExportServiceImpl implements ExportService {
     }
 
     private void stream(String sql, CsvWriter csv, int columns, Object... args) {
+        forEachRow(sql, rs -> {
+            Object[] cells = new Object[columns];
+            for (int i = 0; i < columns; i++) {
+                cells[i] = rs.getObject(i + 1);
+            }
+            csv.row(cells);
+        }, args);
+    }
+
+    /** Runs the query in batches of {@link #FETCH_SIZE} rows, so a big export never sits in memory whole. */
+    private void forEachRow(String sql, RowCallbackHandler handler, Object... args) {
         jdbcTemplate.query(connection -> {
             var statement = connection.prepareStatement(sql);
             statement.setFetchSize(FETCH_SIZE);
@@ -192,13 +360,7 @@ public class ExportServiceImpl implements ExportService {
                 statement.setObject(i + 1, args[i]);
             }
             return statement;
-        }, rs -> {
-            Object[] cells = new Object[columns];
-            for (int i = 0; i < columns; i++) {
-                cells[i] = rs.getObject(i + 1);
-            }
-            csv.row(cells);
-        });
+        }, handler);
     }
 
     private static Timestamp start(LocalDate from) {
