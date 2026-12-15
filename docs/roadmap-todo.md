@@ -162,7 +162,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   Teams submit together, with a team chat (reuse chat groups).
 - [ ] **AI feedback drafts** (M, P2)
   The assistant drafts feedback on a submission; the instructor edits and sends it, never sent automatically.
-- [ ] **Gradebook export** (S, P1)
+- [x] **Gradebook export** (S, P1) — done in `feat/gradebook-export` (+ `feat/fe-gradebook-export`); `/api/v1/instructor/courses/{slug}/exports/gradebook.csv`
   A CSV per course: each learner's quiz, assignment and code scores, progress and completion date.
 
 ## 6. Instructor tools
