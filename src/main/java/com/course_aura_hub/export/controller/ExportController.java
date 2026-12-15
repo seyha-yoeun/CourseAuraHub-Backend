@@ -114,6 +114,22 @@ public class ExportController {
         write(response, slug + "-grades", out -> exportService.courseGrades(out, actor, slug));
     }
 
+    @GetMapping("/api/v1/instructor/courses/{slug}/exports/gradebook.csv")
+    @PreAuthorize("hasAnyRole('ADMIN', 'INSTRUCTOR')")
+    @Operation(
+            summary = "Course gradebook CSV",
+            description = "Admins and the course's instructor. One row per learner (names, never emails): enrollment "
+                    + "date, progress, completion date and certificate, then a column per graded item in curriculum "
+                    + "order (best quiz score, assignment score or 'pending', best % of a coding exercise's tests), "
+                    + "and the average of the scored items. Empty cells are items not tried yet."
+    )
+    public void courseGradebook(@PathVariable String slug, @AuthenticationPrincipal AuthUserPrincipal user,
+                                HttpServletResponse response) throws IOException {
+        Actor actor = Actor.of(user);
+        exportService.requireCourseManager(actor, slug);
+        write(response, slug + "-gradebook", out -> exportService.courseGradebook(out, actor, slug));
+    }
+
     private static void requireRange(LocalDate from, LocalDate to) {
         if (from != null && to != null && from.isAfter(to)) {
             throw new BusinessRuleException("from must not be after to");

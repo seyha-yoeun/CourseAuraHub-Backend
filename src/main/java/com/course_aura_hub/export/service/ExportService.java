@@ -32,4 +32,10 @@ public interface ExportService {
 
     /** A course's assignment submissions and grades, for its managers: names only. */
     void courseGrades(Writer out, Actor actor, String slug);
+
+    /**
+     * A course's gradebook, for its managers: one row per learner (names only) with progress, completion date and a
+     * column for every graded item in curriculum order (best quiz score, assignment grade, best share of code tests).
+     */
+    void courseGradebook(Writer out, Actor actor, String slug);
 }
