@@ -237,6 +237,10 @@ app:
     repeat-days: ${REMINDER_REPEAT_DAYS:14}
     batch-size: ${REMINDER_BATCH_SIZE:500}
 
+  wishlist:
+    # How often sales that have just started are announced to the learners who wishlisted the course
+    price-alert-interval: ${WISHLIST_PRICE_ALERT_INTERVAL:PT5M}
+
   recommendations:
     # Nightly ranking of each learner's recommendations. Default: 02:15, server time
     precompute-cron: ${RECOMMENDATIONS_PRECOMPUTE_CRON:0 15 2 * * *}

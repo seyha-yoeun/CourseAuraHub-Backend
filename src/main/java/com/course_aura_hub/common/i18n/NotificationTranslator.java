@@ -27,6 +27,7 @@ public class NotificationTranslator {
     static final Map<String, String> TITLES = Map.ofEntries(
             Map.entry("Payment failed", "ការទូទាត់មិនបានសម្រេច"),
             Map.entry("Checkout expired", "ការទូទាត់បានផុតកំណត់"),
+            Map.entry("Wishlist course on sale", "វគ្គសិក្សាក្នុងបញ្ជីចង់បានកំពុងបញ្ចុះតម្លៃ"),
             Map.entry("Order refunded", "ការបញ្ជាទិញត្រូវបានសងប្រាក់វិញ"),
             Map.entry("New submission", "ការដាក់ស្នើកិច្ចការថ្មី"),
             Map.entry("Assignment passed", "កិច្ចការបានជាប់"),
@@ -103,6 +104,11 @@ public class NotificationTranslator {
                     "សំណើសងប្រាក់វិញរបស់អ្នកសម្រាប់ {course} ត្រូវបានបដិសេធ៖ {note}"),
             Map.entry("Your gift of {course} is on its way to {recipient}.", "អំណោយ {course} របស់អ្នកកំពុងផ្ញើទៅកាន់ {recipient}។"),
             Map.entry("Your code unlocked {course}.", "លេខកូដរបស់អ្នកបានបើកវគ្គសិក្សា {course}។"),
+            // Wishlist sales
+            Map.entry("{course} is on sale for {price} (was {original}) until {date} (UTC).",
+                    "{course} កំពុងបញ្ចុះតម្លៃមកត្រឹម {price} (ពីមុន {original}) រហូតដល់ {date} (UTC)។"),
+            Map.entry("{course} is on sale for {price} (was {original}).",
+                    "{course} កំពុងបញ្ចុះតម្លៃមកត្រឹម {price} (ពីមុន {original})។"),
             // Learning
             Map.entry("You now have access to {course}.", "ឥឡូវនេះអ្នកអាចចូលរៀន {course} បានហើយ។"),
             Map.entry("{name} enrolled in {course}.", "{name} បានចុះឈ្មោះចូលរៀន {course}។"),

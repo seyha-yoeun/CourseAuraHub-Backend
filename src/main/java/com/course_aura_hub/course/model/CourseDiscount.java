@@ -56,6 +56,11 @@ public class CourseDiscount {
     @Column(name = "active", nullable = false)
     private boolean active;
 
+    // When the learners who wishlisted the course were told the sale started; null until then. Only the price
+    // alert job sets it, with its own update, so an admin saving the sale at the same moment can't clear it.
+    @Column(name = "wishlist_notified_at", insertable = false, updatable = false)
+    private Instant wishlistNotifiedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
