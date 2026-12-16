@@ -69,6 +69,11 @@ public class Student {
     @Column(name = "reminders_enabled", nullable = false)
     private boolean remindersEnabled = true;
 
+    // Whether this learner hears when a course on their wishlist goes on sale
+    @Builder.Default
+    @Column(name = "price_alerts_enabled", nullable = false)
+    private boolean priceAlertsEnabled = true;
+
     @Column(name = "country", nullable = false, columnDefinition = "text")
     private String country;
 

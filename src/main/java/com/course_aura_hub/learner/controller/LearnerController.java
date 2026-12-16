@@ -11,9 +11,12 @@ import com.course_aura_hub.learner.dto.LearnerDashboardResponse;
 import com.course_aura_hub.learner.dto.LearnerProfileResponse;
 import com.course_aura_hub.learner.dto.LearnerProfileUpdateRequest;
 import com.course_aura_hub.learner.dto.MyCourseResponse;
+import com.course_aura_hub.learner.dto.PriceAlertPreferenceRequest;
+import com.course_aura_hub.learner.dto.PriceAlertPreferenceResponse;
 import com.course_aura_hub.learner.dto.SelfEnrollRequest;
 import com.course_aura_hub.learner.dto.WishlistItemResponse;
 import com.course_aura_hub.learner.facade.LearnerFacade;
+import com.course_aura_hub.learner.service.PriceAlertService;
 import com.course_aura_hub.learner.service.ProfileService;
 import com.course_aura_hub.learner.service.WishlistService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -52,6 +55,7 @@ public class LearnerController {
     private final LearnerFacade learnerFacade;
     private final ProfileService profileService;
     private final WishlistService wishlistService;
+    private final PriceAlertService priceAlertService;
     private final AuthFacade authFacade;
     private final AuthCookieService authCookieService;
 
@@ -166,5 +170,25 @@ public class LearnerController {
     public ResponseEntity<ApiResponse<Void>> removeFromWishlist(@PathVariable String slug, Authentication authentication) {
         wishlistService.remove(authentication.getName(), slug);
         return ResponseEntity.ok(ApiResponse.success("Course removed from wishlist", null));
+    }
+
+    @GetMapping("/price-alerts")
+    @Operation(summary = "Whether I hear about wishlist sales", description = "On unless turned off.")
+    public ResponseEntity<ApiResponse<PriceAlertPreferenceResponse>> priceAlerts(Authentication authentication) {
+        return ResponseEntity.ok(ApiResponse.success(
+                new PriceAlertPreferenceResponse(priceAlertService.isEnabled(authentication.getName()))));
+    }
+
+    @PutMapping("/price-alerts")
+    @Operation(
+            summary = "Turn wishlist sale alerts on or off",
+            description = "When on, a sale starting on a course in my wishlist sends me one notification."
+    )
+    public ResponseEntity<ApiResponse<PriceAlertPreferenceResponse>> updatePriceAlerts(
+            @Valid @RequestBody PriceAlertPreferenceRequest request,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(new PriceAlertPreferenceResponse(
+                priceAlertService.setEnabled(authentication.getName(), request.enabled()))));
     }
 }

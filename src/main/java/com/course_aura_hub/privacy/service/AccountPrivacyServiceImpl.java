@@ -72,7 +72,8 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
                 .addValue("studentId", studentId == null ? -1 : studentId);
         Map<String, Object> learner = studentId == null ? Map.of() : jdbc.queryForMap("""
                 select name, email, avatar, total_spent as "totalSpent", joined_at as "joinedAt",
-                       last_active as "lastActive", status, country, reminders_enabled as "remindersEnabled"
+                       last_active as "lastActive", status, country, reminders_enabled as "remindersEnabled",
+                       price_alerts_enabled as "priceAlertsEnabled"
                 from students where id = :studentId
                 """, params);
 
@@ -148,7 +149,7 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
         if (studentId != null) {
             jdbc.update("""
                     update students set name = :name, email = :studentEmail, avatar = '', country = '',
-                           status = 'INACTIVE', reminders_enabled = false
+                           status = 'INACTIVE', reminders_enabled = false, price_alerts_enabled = false
                     where id = :studentId
                     """, params.addValue("studentEmail", "deleted-student-" + studentId + "@deleted.invalid"));
             // Nothing renews for a deleted account; payments stay as money records
