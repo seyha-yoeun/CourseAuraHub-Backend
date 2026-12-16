@@ -73,7 +73,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   Orders left pending for N minutes expire, release any reserved coupon, and tell the learner.
 - [ ] **Abandoned cart reminders** (S, P1)
   Items left in the cart for 24 hours get one email or push, at most once a week.
-- [ ] **Price-drop alerts for the wishlist** (S, P1)
+- [x] **Price-drop alerts for the wishlist** (S, P1) — done in `feat/price-drop-alerts`; checked every 5 minutes (`WISHLIST_PRICE_ALERT_INTERVAL`), learners opt out with `/api/v1/me/price-alerts`
   When a sale starts on a wishlisted course, tell the people who saved it.
 - [ ] **Course bundles** (M, P1)
   A fixed set of courses at a bundle price (learning paths only add up their courses' prices). Refunds are split
