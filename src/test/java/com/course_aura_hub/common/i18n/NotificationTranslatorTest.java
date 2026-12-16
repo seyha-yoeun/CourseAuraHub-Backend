@@ -44,6 +44,12 @@ class NotificationTranslatorTest {
                 .isEqualTo("អ្នកបានបញ្ចប់ Nuxt 3 Mastery។ វិញ្ញាបនបត្ររបស់អ្នករួចរាល់ហើយ។");
         assertThat(translator.message("Dara S. completed Nuxt 3 Mastery.", Language.KM))
                 .isEqualTo("Dara S. បានបញ្ចប់ Nuxt 3 Mastery។");
+        // A sale with an end date isn't mistaken for one without
+        assertThat(translator.message(
+                "Nuxt 3 Mastery is on sale for $36.00 (was $48.00) until 2026-12-20 (UTC).", Language.KM))
+                .isEqualTo("Nuxt 3 Mastery កំពុងបញ្ចុះតម្លៃមកត្រឹម $36.00 (ពីមុន $48.00) រហូតដល់ 2026-12-20 (UTC)។");
+        assertThat(translator.message("Nuxt 3 Mastery is on sale for $36.00 (was $48.00).", Language.KM))
+                .isEqualTo("Nuxt 3 Mastery កំពុងបញ្ចុះតម្លៃមកត្រឹម $36.00 (ពីមុន $48.00)។");
     }
 
     @Test
