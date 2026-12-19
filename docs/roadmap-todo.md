@@ -71,7 +71,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   This tests pending orders, duplicate webhooks and refunds before a real provider exists.
 - [x] **Checkout expiry** (S, P1) — done in `feat/checkout-expiry` (+ `feat/fe-checkout-expiry`); `PAYMENT_CHECKOUT_EXPIRY`, 30 minutes by default
   Orders left pending for N minutes expire, release any reserved coupon, and tell the learner.
-- [ ] **Abandoned cart reminders** (S, P1)
+- [x] **Abandoned cart reminders** (S, P1) — done in `feat/abandoned-cart-reminders`; checked hourly, after 24 hours untouched, at most weekly (`CART_REMINDER_IDLE_AFTER`, `CART_REMINDER_REPEAT`)
   Items left in the cart for 24 hours get one email or push, at most once a week.
 - [x] **Price-drop alerts for the wishlist** (S, P1) — done in `feat/price-drop-alerts`; checked every 5 minutes (`WISHLIST_PRICE_ALERT_INTERVAL`), learners opt out with `/api/v1/me/price-alerts`
   When a sale starts on a wishlisted course, tell the people who saved it.

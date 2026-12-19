@@ -28,6 +28,7 @@ public class NotificationTranslator {
             Map.entry("Payment failed", "ការទូទាត់មិនបានសម្រេច"),
             Map.entry("Checkout expired", "ការទូទាត់បានផុតកំណត់"),
             Map.entry("Wishlist course on sale", "វគ្គសិក្សាក្នុងបញ្ជីចង់បានកំពុងបញ្ចុះតម្លៃ"),
+            Map.entry("Still in your cart", "នៅក្នុងរទេះរបស់អ្នកនៅឡើយ"),
             Map.entry("Order refunded", "ការបញ្ជាទិញត្រូវបានសងប្រាក់វិញ"),
             Map.entry("New submission", "ការដាក់ស្នើកិច្ចការថ្មី"),
             Map.entry("Assignment passed", "កិច្ចការបានជាប់"),
@@ -104,6 +105,12 @@ public class NotificationTranslator {
                     "សំណើសងប្រាក់វិញរបស់អ្នកសម្រាប់ {course} ត្រូវបានបដិសេធ៖ {note}"),
             Map.entry("Your gift of {course} is on its way to {recipient}.", "អំណោយ {course} របស់អ្នកកំពុងផ្ញើទៅកាន់ {recipient}។"),
             Map.entry("Your code unlocked {course}.", "លេខកូដរបស់អ្នកបានបើកវគ្គសិក្សា {course}។"),
+            // Abandoned carts
+            Map.entry("{course} is still in your cart.", "{course} នៅក្នុងរទេះរបស់អ្នកនៅឡើយ។"),
+            Map.entry("{course} and 1 other course are still in your cart.",
+                    "{course} និងវគ្គសិក្សា 1 ផ្សេងទៀត នៅក្នុងរទេះរបស់អ្នកនៅឡើយ។"),
+            Map.entry("{course} and {count} other courses are still in your cart.",
+                    "{course} និងវគ្គសិក្សា {count} ផ្សេងទៀត នៅក្នុងរទេះរបស់អ្នកនៅឡើយ។"),
             // Wishlist sales
             Map.entry("{course} is on sale for {price} (was {original}) until {date} (UTC).",
                     "{course} កំពុងបញ្ចុះតម្លៃមកត្រឹម {price} (ពីមុន {original}) រហូតដល់ {date} (UTC)។"),

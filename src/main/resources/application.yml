@@ -237,6 +237,15 @@ app:
     repeat-days: ${REMINDER_REPEAT_DAYS:14}
     batch-size: ${REMINDER_BATCH_SIZE:500}
 
+  cart-reminders:
+    # A cart untouched this long gets one reminder (app, email, push), at most once per repeat period
+    enabled: ${CART_REMINDERS_ENABLED:true}
+    # Hourly, at 20 past
+    cron: ${CART_REMINDERS_CRON:0 20 * * * *}
+    idle-after: ${CART_REMINDER_IDLE_AFTER:24h}
+    repeat: ${CART_REMINDER_REPEAT:7d}
+    batch-size: ${CART_REMINDER_BATCH_SIZE:500}
+
   wishlist:
     # How often sales that have just started are announced to the learners who wishlisted the course
     price-alert-interval: ${WISHLIST_PRICE_ALERT_INTERVAL:PT5M}
