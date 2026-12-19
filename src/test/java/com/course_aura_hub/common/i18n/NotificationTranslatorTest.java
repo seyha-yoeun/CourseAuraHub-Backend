@@ -50,6 +50,13 @@ class NotificationTranslatorTest {
                 .isEqualTo("Nuxt 3 Mastery កំពុងបញ្ចុះតម្លៃមកត្រឹម $36.00 (ពីមុន $48.00) រហូតដល់ 2026-12-20 (UTC)។");
         assertThat(translator.message("Nuxt 3 Mastery is on sale for $36.00 (was $48.00).", Language.KM))
                 .isEqualTo("Nuxt 3 Mastery កំពុងបញ្ចុះតម្លៃមកត្រឹម $36.00 (ពីមុន $48.00)។");
+        // Abandoned carts: one course, one more, several more
+        assertThat(translator.message("Nuxt 3 Mastery is still in your cart.", Language.KM))
+                .isEqualTo("Nuxt 3 Mastery នៅក្នុងរទេះរបស់អ្នកនៅឡើយ។");
+        assertThat(translator.message("Nuxt 3 Mastery and 1 other course are still in your cart.", Language.KM))
+                .isEqualTo("Nuxt 3 Mastery និងវគ្គសិក្សា 1 ផ្សេងទៀត នៅក្នុងរទេះរបស់អ្នកនៅឡើយ។");
+        assertThat(translator.message("Nuxt 3 Mastery and 3 other courses are still in your cart.", Language.KM))
+                .isEqualTo("Nuxt 3 Mastery និងវគ្គសិក្សា 3 ផ្សេងទៀត នៅក្នុងរទេះរបស់អ្នកនៅឡើយ។");
     }
 
     @Test
