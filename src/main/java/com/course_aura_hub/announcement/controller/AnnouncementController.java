@@ -3,6 +3,7 @@ package com.course_aura_hub.announcement.controller;
 import com.course_aura_hub.announcement.dto.AnnouncementPageResponse;
 import com.course_aura_hub.announcement.dto.AnnouncementRequest;
 import com.course_aura_hub.announcement.dto.AnnouncementResponse;
+import com.course_aura_hub.announcement.dto.AnnouncementUpdateRequest;
 import com.course_aura_hub.announcement.service.AnnouncementService;
 import com.course_aura_hub.auth.security.AuthUserPrincipal;
 import com.course_aura_hub.common.dto.ApiResponse;
@@ -17,6 +18,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -36,22 +38,57 @@ public class AnnouncementController {
     @PostMapping(MANAGE)
     @PreAuthorize(STAFF)
     @Operation(
-            summary = "Send an announcement",
-            description = "Published courses only, at most 5 a day. Every enrolled learner is notified, "
-                    + "including on Telegram when connected."
+            summary = "Send, schedule or draft an announcement",
+            description = "Sent now unless draft is true or publishAt is a future time (up to 90 days ahead). "
+                    + "Sending and scheduling need a published course, at most 5 within a day. Every enrolled "
+                    + "learner is notified when it goes out, including on Telegram when connected."
     )
     public ResponseEntity<ApiResponse<AnnouncementResponse>> create(
             @PathVariable String slug,
             @Valid @RequestBody AnnouncementRequest request,
             @AuthenticationPrincipal AuthUserPrincipal user
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
-                "Announcement sent", announcementService.create(Actor.of(user), slug, request)));
+        AnnouncementResponse saved = announcementService.create(Actor.of(user), slug, request);
+        String message = switch (saved.status()) {
+            case "draft" -> "Draft saved";
+            case "scheduled" -> "Announcement scheduled";
+            default -> "Announcement sent";
+        };
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(message, saved));
+    }
+
+    @PatchMapping(MANAGE + "/{id}")
+    @PreAuthorize(STAFF)
+    @Operation(
+            summary = "Edit a draft or scheduled announcement",
+            description = "Null fields stay. draft true unschedules it; draft false schedules it for publishAt. "
+                    + "Sent announcements can't be edited."
+    )
+    public ResponseEntity<ApiResponse<AnnouncementResponse>> update(
+            @PathVariable String slug,
+            @PathVariable Long id,
+            @Valid @RequestBody AnnouncementUpdateRequest request,
+            @AuthenticationPrincipal AuthUserPrincipal user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Announcement updated", announcementService.update(Actor.of(user), slug, id, request)));
+    }
+
+    @PostMapping(MANAGE + "/{id}/publish")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Send a draft or scheduled announcement now", description = "Same rules as sending a new one.")
+    public ResponseEntity<ApiResponse<AnnouncementResponse>> publish(
+            @PathVariable String slug,
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthUserPrincipal user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                "Announcement sent", announcementService.publish(Actor.of(user), slug, id)));
     }
 
     @GetMapping(MANAGE)
     @PreAuthorize(STAFF)
-    @Operation(summary = "A course's announcements", description = "Newest first.")
+    @Operation(summary = "A course's announcements", description = "Drafts, scheduled and sent; newest first.")
     public ResponseEntity<ApiResponse<AnnouncementPageResponse>> history(
             @PathVariable String slug,
             @RequestParam(defaultValue = "0") int page,
@@ -75,7 +112,10 @@ public class AnnouncementController {
     }
 
     @GetMapping("/api/v1/me/courses/{slug}/announcements")
-    @Operation(summary = "Announcements for a course I'm taking", description = "Newest first. Enrolled learners only.")
+    @Operation(
+            summary = "Announcements for a course I'm taking",
+            description = "Sent ones only, newest first. Enrolled learners only."
+    )
     public ResponseEntity<ApiResponse<AnnouncementPageResponse>> forLearner(
             @PathVariable String slug,
             @RequestParam(defaultValue = "0") int page,

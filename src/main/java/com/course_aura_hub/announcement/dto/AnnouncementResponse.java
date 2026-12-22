@@ -10,6 +10,10 @@ public record AnnouncementResponse(
         String title,
         String body,
         String authorName,
+        // draft, scheduled or sent
+        String status,
+        Instant publishAt,
+        Instant sentAt,
         Instant createdAt
 ) {
 
@@ -20,6 +24,9 @@ public record AnnouncementResponse(
                 announcement.getTitle(),
                 announcement.getBody(),
                 announcement.getAuthorName(),
+                announcement.getStatus().apiValue(),
+                announcement.getPublishAt(),
+                announcement.getSentAt(),
                 announcement.getCreatedAt()
         );
     }
