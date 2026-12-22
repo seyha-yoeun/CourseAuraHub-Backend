@@ -129,7 +129,8 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
         jdbc.update("delete from email_outbox where lower(recipient) = lower(:email)",
                 new MapSqlParameterSource("email", user.getEmail()));
         // Learner extras that are not records of money or achievement
-        for (String table : List.of("wishlist_items", "cart_items", "lesson_notes", "learner_reminders", "learner_goals")) {
+        for (String table : List.of("wishlist_items", "cart_items", "lesson_notes", "lesson_ratings", "learner_reminders",
+                "learner_goals")) {
             jdbc.update("delete from " + table + " where student_id = :studentId", params);
         }
         jdbc.update("update orders set status = 'CANCELLED', checkout_url = null "
@@ -256,6 +257,9 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
         queries.put("notes", """
                 select l.title as lesson, n.body, n.position_seconds as "positionSeconds", n.created_at as "createdAt"
                 from lesson_notes n join lessons l on l.id = n.lesson_id where n.student_id = :studentId""");
+        queries.put("lessonRatings", """
+                select l.title as lesson, r.helpful, r.reason, r.comment, r.updated_at as "updatedAt"
+                from lesson_ratings r join lessons l on l.id = r.lesson_id where r.student_id = :studentId""");
         queries.put("pushDevices", """
                 select user_agent as "userAgent", created_at as "createdAt", last_success_at as "lastSuccessAt"
                 from push_subscriptions where user_id = :userId order by created_at""");

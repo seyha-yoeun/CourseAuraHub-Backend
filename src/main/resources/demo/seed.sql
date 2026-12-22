@@ -1718,6 +1718,25 @@ BEGIN
     WHERE l.type IN ('VIDEO', 'ARTICLE') AND random() < 0.12;
     UPDATE lesson_notes SET updated_at = least(updated_at, now()) WHERE updated_at > now();
 
+    -- Lesson ratings: mostly thumbs up, a few down with a reason; the first data-analysis lesson rates poorly
+    INSERT INTO lesson_ratings (student_id, lesson_id, helpful, reason, comment, created_at, updated_at)
+    SELECT r.student_id, r.lesson_id, r.helpful,
+           CASE WHEN NOT r.helpful THEN seed_tmp.pick(ARRAY['UNCLEAR', 'TOO_FAST', 'TOO_SLOW', 'OUTDATED', 'BROKEN', 'OTHER']) END,
+           CASE WHEN NOT r.helpful AND random() < 0.5 THEN seed_tmp.pick(ARRAY[
+               'The example skipped a step I needed.', 'The audio drops out around the middle.',
+               'A short summary at the end would help.', 'The library version shown is older than the one we install.',
+               'Went too quickly through the setup.']) END,
+           r.completed_at, r.completed_at
+    FROM (SELECT lp.student_id, lp.lesson_id, lp.completed_at,
+                 CASE WHEN s.course_id = seed_tmp.cid('python-for-data-analysis') AND s.position = 1 AND l.position = 1
+                      THEN random() < 0.4 ELSE random() < 0.85 END AS helpful,
+                 s.course_id = seed_tmp.cid('python-for-data-analysis') AND s.position = 1 AND l.position = 1 AS flagged
+          FROM lesson_progress lp
+          JOIN lessons l ON l.id = lp.lesson_id
+          JOIN course_sections s ON s.id = l.section_id
+          WHERE l.type IN ('VIDEO', 'ARTICLE')) r
+    WHERE r.flagged OR random() < 0.3;
+
     -- Where each learner stopped in the next video they haven't finished
     INSERT INTO lesson_watch_positions (student_id, lesson_id, position_seconds, updated_at)
     SELECT DISTINCT ON (sc.student_id, sc.course_id) sc.student_id, l.id,
