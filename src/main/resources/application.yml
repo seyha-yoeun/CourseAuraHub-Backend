@@ -237,6 +237,10 @@ app:
     repeat-days: ${REMINDER_REPEAT_DAYS:14}
     batch-size: ${REMINDER_BATCH_SIZE:500}
 
+  announcements:
+    # How often scheduled announcements whose time has come are sent
+    publish-interval: ${ANNOUNCEMENTS_PUBLISH_INTERVAL:PT1M}
+
   cart-reminders:
     # A cart untouched this long gets one reminder (app, email, push), at most once per repeat period
     enabled: ${CART_REMINDERS_ENABLED:true}

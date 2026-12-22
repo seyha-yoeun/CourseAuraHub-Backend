@@ -172,7 +172,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 - [ ] **Messages to learner segments** (M, P1)
   Segments such as "inactive for 14 days", "stuck on lesson X" or "finished but didn't review" get a scheduled
   announcement or email, with an unsubscribe link.
-- [ ] **Scheduled announcements** (S, P1)
+- [x] **Scheduled announcements** (S, P1) — done in `feat/scheduled-announcements`; `draft`/`publishAt` on create, `PATCH` and `/publish` on `/api/v1/instructor/courses/{slug}/announcements/{id}`, sent within a minute (`ANNOUNCEMENTS_PUBLISH_INTERVAL`)
   Announcements exist; add publish-at times and a draft state.
 - [ ] **Video drop-off analytics** (M, P1)
   Where learners stop watching each video, built from `lesson_watch_positions`.
