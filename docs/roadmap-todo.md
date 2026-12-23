@@ -147,7 +147,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   Tag courses and lessons with skills, build a skills profile per learner, and award skill badges for learning paths.
 - [ ] **Public learner portfolio (opt-in)** (M, P2)
   Certificates, badges, finished courses and showcase projects on one shareable page.
-- [ ] **Rate a lesson** (S, P1)
+- [x] **Rate a lesson** (S, P1) — done in `feat/lesson-ratings`; `/api/v1/me/lessons/{id}/rating`, report at `/api/v1/instructor/courses/{slug}/lesson-ratings` (flagged from 3 ratings under 70% helpful)
   Thumbs up or down with an optional reason; instructors see which lessons are poorly rated.
 - [ ] **Offline download tokens** (M, P2)
   For a future mobile app: signed, expiring download licences per device, with a device limit.
