@@ -17,6 +17,7 @@ import com.course_aura_hub.curriculum.repository.LessonRepository;
 import com.course_aura_hub.instructor.dto.InstructorCourseResponse;
 import com.course_aura_hub.instructor.dto.InstructorStudentResponse;
 import com.course_aura_hub.instructor.dto.InstructorSummaryResponse;
+import com.course_aura_hub.follow.service.InstructorFollowService;
 import com.course_aura_hub.notification.model.NotificationType;
 import com.course_aura_hub.notification.service.NotificationService;
 import com.course_aura_hub.revision.service.CourseRevisionService;
@@ -47,6 +48,7 @@ public class InstructorServiceImpl implements InstructorService {
     private final StudentCourseRepository studentCourseRepository;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final InstructorFollowService followService;
 
     @Override
     @Transactional(readOnly = true)
@@ -192,6 +194,7 @@ public class InstructorServiceImpl implements InstructorService {
         course.setStatus(CourseStatus.PUBLISHED);
         course.setReviewNote(null);
         notifyOwner(course, "Course approved", "%s is now live.".formatted(course.getTitle()));
+        followService.announceCourse(course);
         log.info("Approved course id={}", course.getId());
         return courseAssembler.toResponse(course, null);
     }

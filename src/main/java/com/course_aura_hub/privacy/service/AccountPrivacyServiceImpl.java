@@ -122,7 +122,7 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
         // Sign-in methods and secrets
         for (String table : List.of("user_oauth_identities", "user_totp_credentials", "mfa_recovery_codes",
                 "auth_one_time_tokens", "telegram_links", "notifications", "push_subscriptions",
-                "push_muted_types", "idempotency_keys")) {
+                "push_muted_types", "idempotency_keys", "instructor_follows")) {
             jdbc.update("delete from " + table + " where user_id = :userId", params);
         }
         // Emails waiting to go to them, and the record of those sent (matched by address, before it is anonymized)
@@ -260,6 +260,9 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
         queries.put("lessonRatings", """
                 select l.title as lesson, r.helpful, r.reason, r.comment, r.updated_at as "updatedAt"
                 from lesson_ratings r join lessons l on l.id = r.lesson_id where r.student_id = :studentId""");
+        queries.put("following", """
+                select p.handle, f.created_at as "followedAt" from instructor_follows f
+                join instructor_profiles p on p.user_id = f.instructor_id where f.user_id = :userId order by f.created_at""");
         queries.put("pushDevices", """
                 select user_agent as "userAgent", created_at as "createdAt", last_success_at as "lastSuccessAt"
                 from push_subscriptions where user_id = :userId order by created_at""");

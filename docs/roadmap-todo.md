@@ -214,7 +214,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   In chat groups, course channels and announcements.
 - [ ] **Monthly learning challenges** (M, P2)
   "Finish 10 lessons in December", with a badge, a challenge leaderboard and team challenges.
-- [ ] **Follow an instructor** (S, P1)
+- [x] **Follow an instructor** (S, P1) — done in `feat/follow-instructor` (+ `feat/fe-follow-instructor`); `/api/v1/me/following/{handle}`, public count at `/api/v1/instructors/{handle}/followers`
   Followers are told when the instructor publishes a course or schedules a live class.
 - [ ] **Waitlist for upcoming courses** (S, P1)
   "Notify me" on a course that isn't open yet, plus early-bird access when it opens.

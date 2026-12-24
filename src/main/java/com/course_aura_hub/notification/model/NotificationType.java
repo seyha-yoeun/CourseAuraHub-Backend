@@ -25,6 +25,7 @@ public enum NotificationType {
     COURSE_REMINDER,
     PRICE_DROP,
     CART_REMINDER,
+    INSTRUCTOR_UPDATE,
     ANNOUNCEMENT,
     WEEKLY_REPORT;
 

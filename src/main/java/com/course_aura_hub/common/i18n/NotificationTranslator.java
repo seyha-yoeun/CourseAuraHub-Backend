@@ -85,7 +85,9 @@ public class NotificationTranslator {
             Map.entry("{name} sent you a message", "{name} បានផ្ញើសារមកអ្នក"),
             Map.entry("New message in {conversation}", "សារថ្មីក្នុង {conversation}"),
             Map.entry("New support message from {name}", "សារជំនួយថ្មីពី {name}"),
-            Map.entry("{name} mentioned you in {conversation}", "{name} បានលើកឈ្មោះអ្នកក្នុង {conversation}")
+            Map.entry("{name} mentioned you in {conversation}", "{name} បានលើកឈ្មោះអ្នកក្នុង {conversation}"),
+            Map.entry("New course from {name}", "វគ្គសិក្សាថ្មីពី {name}"),
+            Map.entry("Live class from {name}", "ថ្នាក់ផ្សាយផ្ទាល់ពី {name}")
     );
 
     /** Messages: templates around the values call sites fill in. */
@@ -105,6 +107,9 @@ public class NotificationTranslator {
                     "សំណើសងប្រាក់វិញរបស់អ្នកសម្រាប់ {course} ត្រូវបានបដិសេធ៖ {note}"),
             Map.entry("Your gift of {course} is on its way to {recipient}.", "អំណោយ {course} របស់អ្នកកំពុងផ្ញើទៅកាន់ {recipient}។"),
             Map.entry("Your code unlocked {course}.", "លេខកូដរបស់អ្នកបានបើកវគ្គសិក្សា {course}។"),
+            // Instructors you follow
+            Map.entry("{name} published {course}.", "{name} បានចេញផ្សាយ {course}។"),
+            Map.entry("{name} scheduled {session} on {when} (UTC).", "{name} បានកំណត់ពេល {session} នៅ {when} (UTC)។"),
             // Abandoned carts
             Map.entry("{course} is still in your cart.", "{course} នៅក្នុងរទេះរបស់អ្នកនៅឡើយ។"),
             Map.entry("{course} and 1 other course are still in your cart.",
