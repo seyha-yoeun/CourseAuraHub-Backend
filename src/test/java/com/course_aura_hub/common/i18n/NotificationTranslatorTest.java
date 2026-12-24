@@ -50,6 +50,10 @@ class NotificationTranslatorTest {
                 .isEqualTo("Nuxt 3 Mastery កំពុងបញ្ចុះតម្លៃមកត្រឹម $36.00 (ពីមុន $48.00) រហូតដល់ 2026-12-20 (UTC)។");
         assertThat(translator.message("Nuxt 3 Mastery is on sale for $36.00 (was $48.00).", Language.KM))
                 .isEqualTo("Nuxt 3 Mastery កំពុងបញ្ចុះតម្លៃមកត្រឹម $36.00 (ពីមុន $48.00)។");
+        // Instructors you follow: a live class isn't mistaken for an enrolled learner's notice
+        assertThat(translator.title("New course from Sokha Chan", Language.KM)).isEqualTo("វគ្គសិក្សាថ្មីពី Sokha Chan");
+        assertThat(translator.message("Sokha Chan scheduled Office hours on Fri 1 Jan 2027, 09:00 (UTC).", Language.KM))
+                .isEqualTo("Sokha Chan បានកំណត់ពេល Office hours នៅ Fri 1 Jan 2027, 09:00 (UTC)។");
         // Abandoned carts: one course, one more, several more
         assertThat(translator.message("Nuxt 3 Mastery is still in your cart.", Language.KM))
                 .isEqualTo("Nuxt 3 Mastery នៅក្នុងរទេះរបស់អ្នកនៅឡើយ។");
