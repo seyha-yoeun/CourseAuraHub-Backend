@@ -7,6 +7,7 @@ import com.course_aura_hub.common.security.Actor;
 import com.course_aura_hub.course.model.Course;
 import com.course_aura_hub.course.service.CourseAccess;
 import com.course_aura_hub.curriculum.repository.LessonRepository;
+import com.course_aura_hub.follow.service.InstructorFollowService;
 import com.course_aura_hub.learner.service.LearnerAccountService;
 import com.course_aura_hub.live.config.LiveProperties;
 import com.course_aura_hub.live.dto.LiveDtos;
@@ -58,6 +59,7 @@ public class LiveSessionServiceImpl implements LiveSessionService {
     private final StudentRepository studentRepository;
     private final LessonRepository lessonRepository;
     private final NotificationService notificationService;
+    private final InstructorFollowService followService;
     private final SettingsService settingsService;
     private final TokenHasher tokenHasher;
     private final JdbcTemplate jdbcTemplate;
@@ -82,6 +84,7 @@ public class LiveSessionServiceImpl implements LiveSessionService {
         sessionRepository.save(session);
         notifyEnrolled(session, "Live session scheduled",
                 "%s: %s on %s (UTC).".formatted(course.getTitle(), session.getTitle(), readable(session.getStartsAt())));
+        followService.announceLiveSession(course, session.getTitle(), readable(session.getStartsAt()));
         log.info("Live session scheduled id={} courseId={}", session.getId(), course.getId());
         return toManaged(session);
     }

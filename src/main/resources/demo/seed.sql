@@ -1718,6 +1718,18 @@ BEGIN
     WHERE l.type IN ('VIDEO', 'ARTICLE') AND random() < 0.12;
     UPDATE lesson_notes SET updated_at = least(updated_at, now()) WHERE updated_at > now();
 
+    -- Learners following instructors; every instructor has at least one follower
+    INSERT INTO instructor_follows (user_id, instructor_id, created_at)
+    SELECT u.id, p.user_id, now() - make_interval(days => seed_tmp.rint(1, 200))
+    FROM users u CROSS JOIN instructor_profiles p
+    WHERE u.role = 'ROLE_USER' AND u.enabled AND u.id <> p.user_id AND random() < 0.35
+    ON CONFLICT DO NOTHING;
+    INSERT INTO instructor_follows (user_id, instructor_id, created_at)
+    SELECT (SELECT u.id FROM users u WHERE u.role = 'ROLE_USER' AND u.enabled ORDER BY u.email LIMIT 1),
+           p.user_id, now() - interval '30 days'
+    FROM instructor_profiles p
+    ON CONFLICT DO NOTHING;
+
     -- Lesson ratings: mostly thumbs up, a few down with a reason; the first data-analysis lesson rates poorly
     INSERT INTO lesson_ratings (student_id, lesson_id, helpful, reason, comment, created_at, updated_at)
     SELECT r.student_id, r.lesson_id, r.helpful,

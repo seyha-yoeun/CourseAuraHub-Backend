@@ -142,7 +142,7 @@ public class SecurityConfig {
                         // Subscription plans are part of the public pricing page
                         .requestMatchers(HttpMethod.GET, "/api/v1/subscription-plans").permitAll()
                         // Public instructor pages
-                        .requestMatchers(HttpMethod.GET, "/api/v1/instructors", "/api/v1/instructors/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/instructors", "/api/v1/instructors/*", "/api/v1/instructors/*/followers").permitAll()
                         // Client-safe platform branding
                         .requestMatchers(HttpMethod.GET, "/api/v1/settings/public").permitAll()
                         // Admin-only management resources
