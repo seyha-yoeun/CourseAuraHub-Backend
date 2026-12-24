@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -57,7 +58,8 @@ class InstructorFollowIntegrationTest extends LearnerIntegrationTestSupport {
         TestUser instructor = registerInstructor();
         String handle = handle(instructor);
 
-        mockMvc.perform(put(following(handle))).andExpect(status().isUnauthorized());
+        // With a CSRF token, so the 401 comes from sign-in rather than the CSRF filter
+        mockMvc.perform(put(following(handle)).with(csrf())).andExpect(status().isUnauthorized());
         mockMvc.perform(as(instructor, put(following(handle)))).andExpect(status().isBadRequest());
         mockMvc.perform(as(registerUser(), put(following("nobody-" + System.nanoTime())))).andExpect(status().isNotFound());
     }
