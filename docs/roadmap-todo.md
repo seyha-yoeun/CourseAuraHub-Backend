@@ -132,7 +132,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 - [ ] **Study planner** (M, P1)
   Pick a finish date, and the system plans lessons per week, fills in weekly goals and sends reminders. When you fall
   behind it plans again.
-- [ ] **Streak freeze** (S, P2)
+- [x] **Streak freeze** (S, P2) — done in `feat/streak-freeze` (+ `feat/fe-streak-freeze`); derived from study days, one missed day per Monday–Sunday week; `freezeAvailable` and `frozenDays` on the dashboard streak
   Streaks exist; add one freeze per week that saves a streak on a missed day.
 - [ ] **Search inside a course's transcripts** (M, P1)
   "Where does the instructor explain recursion?" returns lessons and the time in the video, using the WebVTT
