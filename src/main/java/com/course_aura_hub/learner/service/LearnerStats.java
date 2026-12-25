@@ -20,7 +20,7 @@ public record LearnerStats(
         Map<LocalDate, Long> lessonsByDay
 ) {
 
-    public static final LearnerStats EMPTY = new LearnerStats(0, 0, 0, 0, new LearningStreakResponse(0, 0, false), Map.of());
+    public static final LearnerStats EMPTY = new LearnerStats(0, 0, 0, 0, LearningStreakResponse.NONE, Map.of());
 
     public long value(Achievement.Metric metric) {
         return switch (metric) {
