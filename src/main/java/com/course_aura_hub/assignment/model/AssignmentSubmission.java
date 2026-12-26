@@ -17,8 +17,11 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -62,6 +65,11 @@ public class AssignmentSubmission {
 
     @Column(name = "feedback", columnDefinition = "text")
     private String feedback;
+
+    // Null until graded, and when graded without a rubric
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "rubric_scores", columnDefinition = "jsonb")
+    private List<RubricScore> rubricScores;
 
     @Column(name = "graded_by")
     private UUID gradedBy;

@@ -241,7 +241,8 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
                 from code_submissions c join lessons l on l.id = c.lesson_id
                 where c.student_id = :studentId order by c.created_at""");
         queries.put("assignmentSubmissions", """
-                select s.file_name as "fileName", s.comment, s.status, s.score, s.feedback, s.submitted_at as "submittedAt"
+                select s.file_name as "fileName", s.comment, s.status, s.score, s.feedback,
+                       s.rubric_scores::text as "rubricScores", s.submitted_at as "submittedAt"
                 from assignment_submissions s where s.student_id = :studentId""");
         queries.put("surveyResponses", """
                 select c.slug, r.nps_score as "npsScore", r.answers::text as answers, r.created_at as "createdAt"

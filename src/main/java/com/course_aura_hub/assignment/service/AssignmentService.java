@@ -25,6 +25,6 @@ public interface AssignmentService {
     /** Work waiting to be graded: every course for admins, their own for instructors. Oldest first. */
     SubmissionPageResponse findUngraded(Actor actor, int page, int size);
 
-    /** A passing grade completes the lesson. */
+    /** With a rubric, the score comes from the points given per criterion. A passing grade completes the lesson. */
     SubmissionReviewResponse grade(Actor actor, Integer submissionId, AssignmentGradeRequest request);
 }

@@ -68,7 +68,8 @@ public class AssignmentController {
 
     @PutMapping("/api/v1/instructor/lessons/{lessonId}/assignment")
     @PreAuthorize(STAFF)
-    @Operation(summary = "Create or update a lesson's assignment", description = "Admins and the course's instructor.")
+    @Operation(summary = "Create or update a lesson's assignment", description = "Admins and the course's "
+            + "instructor. Leaving out the rubric keeps it; an empty list removes it.")
     public ResponseEntity<ApiResponse<AssignmentResponse>> save(
             @PathVariable Integer lessonId,
             @Valid @RequestBody AssignmentRequest request,
@@ -101,7 +102,8 @@ public class AssignmentController {
 
     @PostMapping("/api/v1/instructor/submissions/{id}/grade")
     @PreAuthorize(STAFF)
-    @Operation(summary = "Grade a submission", description = "A passing score completes the lesson.")
+    @Operation(summary = "Grade a submission", description = "Send a score, or points for every "
+            + "criterion when the assignment has a rubric. A passing score completes the lesson.")
     public ResponseEntity<ApiResponse<SubmissionReviewResponse>> grade(
             @PathVariable Integer id,
             @Valid @RequestBody AssignmentGradeRequest request,

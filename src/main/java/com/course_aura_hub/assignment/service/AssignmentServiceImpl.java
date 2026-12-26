@@ -4,11 +4,15 @@ import com.course_aura_hub.assignment.dto.AssignmentGradeRequest;
 import com.course_aura_hub.assignment.dto.AssignmentRequest;
 import com.course_aura_hub.assignment.dto.AssignmentResponse;
 import com.course_aura_hub.assignment.dto.AssignmentSubmitRequest;
+import com.course_aura_hub.assignment.dto.RubricCriterionRequest;
+import com.course_aura_hub.assignment.dto.RubricScoreRequest;
 import com.course_aura_hub.assignment.dto.SubmissionPageResponse;
 import com.course_aura_hub.assignment.dto.SubmissionResponse;
 import com.course_aura_hub.assignment.dto.SubmissionReviewResponse;
 import com.course_aura_hub.assignment.model.Assignment;
 import com.course_aura_hub.assignment.model.AssignmentSubmission;
+import com.course_aura_hub.assignment.model.RubricCriterion;
+import com.course_aura_hub.assignment.model.RubricScore;
 import com.course_aura_hub.assignment.model.SubmissionStatus;
 import com.course_aura_hub.assignment.repository.AssignmentRepository;
 import com.course_aura_hub.assignment.repository.AssignmentSubmissionRepository;
@@ -40,7 +44,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -114,6 +125,7 @@ public class AssignmentServiceImpl implements AssignmentService {
         submission.setStatus(SubmissionStatus.SUBMITTED);
         submission.setScore(null);
         submission.setFeedback(null);
+        submission.setRubricScores(null);
         submission.setGradedBy(null);
         submission.setGradedAt(null);
         submission.setSubmittedAt(Instant.now());
@@ -150,6 +162,9 @@ public class AssignmentServiceImpl implements AssignmentService {
         assignment.setInstructions(request.instructions().trim());
         assignment.setPassScore(request.passScore());
         assignment.setRequired(request.required());
+        if (request.rubric() != null) {
+            assignment.setRubric(toRubric(request.rubric(), assignment.getRubric()));
+        }
         return toResponse(assignmentRepository.save(assignment), null);
     }
 
@@ -190,8 +205,16 @@ public class AssignmentServiceImpl implements AssignmentService {
         Course course = lesson.getSection().getCourse();
         courseAccess.requireManager(course, actor);
 
+        List<RubricCriterion> rubric = submission.getAssignment().getRubric();
+        List<RubricScore> rubricScores = rubric.isEmpty() ? null : scoreRubric(rubric, request.rubricScores());
+        if (rubricScores == null && request.score() == null) {
+            throw new BusinessRuleException("Score is required");
+        }
+        int score = rubricScores == null ? request.score() : percent(rubricScores);
+
         submission.setStatus(SubmissionStatus.GRADED);
-        submission.setScore(request.score());
+        submission.setScore(score);
+        submission.setRubricScores(rubricScores);
         submission.setFeedback(StringUtils.hasText(request.feedback()) ? request.feedback().trim() : null);
         submission.setGradedBy(actor.userId());
         submission.setGradedAt(Instant.now());
@@ -203,11 +226,73 @@ public class AssignmentServiceImpl implements AssignmentService {
                 submission.getStudent().getId(),
                 NotificationType.ASSIGNMENT,
                 submission.passed() ? "Assignment passed" : "Assignment graded",
-                "%s: %d/100.".formatted(lesson.getTitle(), request.score()),
+                "%s: %d/100.".formatted(lesson.getTitle(), score),
                 "/learn/%s?lesson=%d".formatted(course.getSlug(), lesson.getId())
         );
-        log.info("Graded submission id={} score={} by user={}", submissionId, request.score(), actor.userId());
+        log.info("Graded submission id={} score={} by user={}", submissionId, score, actor.userId());
         return toReviewResponse(submission);
+    }
+
+    /** An unchanged criterion keeps its id; a new or edited one gets a new id. */
+    private static List<RubricCriterion> toRubric(List<RubricCriterionRequest> requested, List<RubricCriterion> current) {
+        Set<String> titles = new HashSet<>();
+        List<RubricCriterion> rubric = new ArrayList<>();
+        for (RubricCriterionRequest criterion : requested) {
+            String title = criterion.title().trim();
+            String description = trimToNull(criterion.description());
+            int maxPoints = criterion.maxPoints();
+            if (!titles.add(title.toLowerCase(Locale.ROOT))) {
+                throw new BusinessRuleException("Two criteria are both called \"%s\"".formatted(title));
+            }
+            String id = current.stream()
+                    .filter(existing -> existing.equals(new RubricCriterion(existing.id(), title, description, maxPoints)))
+                    .map(RubricCriterion::id)
+                    .findFirst()
+                    .orElseGet(() -> UUID.randomUUID().toString());
+            rubric.add(new RubricCriterion(id, title, description, maxPoints));
+        }
+        return rubric;
+    }
+
+    /** Every criterion needs exactly one score, given against the rubric as it is now. */
+    private static List<RubricScore> scoreRubric(List<RubricCriterion> rubric, List<RubricScoreRequest> given) {
+        if (given == null || given.isEmpty()) {
+            throw new BusinessRuleException("This assignment has a rubric: give points for every criterion");
+        }
+        Map<String, RubricScoreRequest> byCriterion = new HashMap<>();
+        for (RubricScoreRequest score : given) {
+            if (byCriterion.put(score.criterionId(), score) != null) {
+                throw new BusinessRuleException("A criterion was scored twice");
+            }
+        }
+        Set<String> criterionIds = new HashSet<>();
+        rubric.forEach(criterion -> criterionIds.add(criterion.id()));
+        if (!criterionIds.containsAll(byCriterion.keySet())) {
+            throw new BusinessRuleException("The rubric has changed. Reload the page and grade again");
+        }
+        return rubric.stream().map(criterion -> {
+            RubricScoreRequest score = byCriterion.get(criterion.id());
+            if (score == null) {
+                throw new BusinessRuleException("Give points for \"%s\"".formatted(criterion.title()));
+            }
+            if (score.points() > criterion.maxPoints()) {
+                throw new BusinessRuleException(
+                        "\"%s\" is worth up to %d points".formatted(criterion.title(), criterion.maxPoints()));
+            }
+            return new RubricScore(criterion.id(), criterion.title(), criterion.description(), criterion.maxPoints(),
+                    score.points(), trimToNull(score.comment()));
+        }).toList();
+    }
+
+    /** Points earned out of all points, as a 0 to 100 score. */
+    private static int percent(List<RubricScore> scores) {
+        int earned = scores.stream().mapToInt(RubricScore::points).sum();
+        int possible = scores.stream().mapToInt(RubricScore::maxPoints).sum();
+        return (int) Math.round(100.0 * earned / possible);
+    }
+
+    private static String trimToNull(String value) {
+        return StringUtils.hasText(value) ? value.trim() : null;
     }
 
     private Lesson findLesson(Integer lessonId) {
@@ -222,6 +307,7 @@ public class AssignmentServiceImpl implements AssignmentService {
                 assignment.getInstructions(),
                 assignment.getPassScore(),
                 assignment.isRequired(),
+                assignment.getRubric(),
                 submission == null ? null : toResponse(submission)
         );
     }
@@ -236,6 +322,7 @@ public class AssignmentServiceImpl implements AssignmentService {
                 submission.getScore(),
                 submission.passed(),
                 submission.getFeedback(),
+                submission.getRubricScores(),
                 submission.getSubmittedAt(),
                 submission.getGradedAt()
         );
@@ -251,6 +338,7 @@ public class AssignmentServiceImpl implements AssignmentService {
                 course.getSlug(),
                 course.getTitle(),
                 submission.getAssignment().getPassScore(),
+                submission.getAssignment().getRubric(),
                 toResponse(submission)
         );
     }
