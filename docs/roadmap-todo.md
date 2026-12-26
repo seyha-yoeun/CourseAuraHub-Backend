@@ -154,7 +154,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 
 ## 5. Assignments and grading
 
-- [ ] **Rubrics** (M, P1)
+- [x] **Rubrics** (M, P1) — done in `feat/assignment-rubrics` (+ `feat/fe-assignment-rubrics`); `rubric` on the assignment, `rubricScores` when grading
   Criteria with points; graders score each one, and learners see the breakdown.
 - [ ] **Peer review** (L, P2)
   Each submission gets N anonymous reviews from other learners using the rubric; the instructor can override.
