@@ -130,7 +130,7 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
                 new MapSqlParameterSource("email", user.getEmail()));
         // Learner extras that are not records of money or achievement
         for (String table : List.of("wishlist_items", "cart_items", "lesson_notes", "lesson_ratings", "learner_reminders",
-                "learner_goals")) {
+                "learner_goals", "course_announcement_recipients")) {
             jdbc.update("delete from " + table + " where student_id = :studentId", params);
         }
         jdbc.update("update orders set status = 'CANCELLED', checkout_url = null "
@@ -244,6 +244,10 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
                 select s.file_name as "fileName", s.comment, s.status, s.score, s.feedback,
                        s.rubric_scores::text as "rubricScores", s.submitted_at as "submittedAt"
                 from assignment_submissions s where s.student_id = :studentId""");
+        queries.put("groupAnnouncements", """
+                select c.slug, a.title, a.sent_at as "sentAt" from course_announcement_recipients r
+                join course_announcements a on a.id = r.announcement_id join courses c on c.id = a.course_id
+                where r.student_id = :studentId order by a.sent_at""");
         queries.put("surveyResponses", """
                 select c.slug, r.nps_score as "npsScore", r.answers::text as answers, r.created_at as "createdAt"
                 from survey_responses r join course_surveys s on s.id = r.survey_id join courses c on c.id = s.course_id

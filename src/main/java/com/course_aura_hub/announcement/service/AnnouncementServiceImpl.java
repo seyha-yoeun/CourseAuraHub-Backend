@@ -4,8 +4,12 @@ import com.course_aura_hub.announcement.dto.AnnouncementPageResponse;
 import com.course_aura_hub.announcement.dto.AnnouncementRequest;
 import com.course_aura_hub.announcement.dto.AnnouncementResponse;
 import com.course_aura_hub.announcement.dto.AnnouncementUpdateRequest;
+import com.course_aura_hub.announcement.dto.AudienceRequest;
+import com.course_aura_hub.announcement.dto.AudienceSizeResponse;
+import com.course_aura_hub.announcement.model.AnnouncementAudience;
 import com.course_aura_hub.announcement.model.AnnouncementStatus;
 import com.course_aura_hub.announcement.model.CourseAnnouncement;
+import com.course_aura_hub.announcement.repository.AnnouncementAudienceRepository;
 import com.course_aura_hub.announcement.repository.CourseAnnouncementRepository;
 import com.course_aura_hub.auth.model.User;
 import com.course_aura_hub.auth.repository.UserRepository;
@@ -16,8 +20,12 @@ import com.course_aura_hub.common.security.Actor;
 import com.course_aura_hub.course.model.Course;
 import com.course_aura_hub.course.model.CourseStatus;
 import com.course_aura_hub.course.service.CourseAccess;
+import com.course_aura_hub.curriculum.model.Lesson;
+import com.course_aura_hub.curriculum.repository.LessonRepository;
+import com.course_aura_hub.learner.service.LearnerAccountService;
 import com.course_aura_hub.notification.model.NotificationType;
 import com.course_aura_hub.notification.service.NotificationService;
+import com.course_aura_hub.student.model.Student;
 import com.course_aura_hub.student.repository.StudentCourseRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +37,9 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.function.Function;
 
 @Slf4j
 @Service
@@ -41,6 +51,9 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     private static final String FALLBACK_AUTHOR = "Course team";
 
     private final CourseAnnouncementRepository announcementRepository;
+    private final AnnouncementAudienceRepository audienceRepository;
+    private final LessonRepository lessonRepository;
+    private final LearnerAccountService learnerAccountService;
     private final CourseAccess courseAccess;
     private final StudentCourseRepository studentCourseRepository;
     private final NotificationService notificationService;
@@ -60,7 +73,7 @@ public class AnnouncementServiceImpl implements AnnouncementService {
             requireCanGoOut(course, null, status == AnnouncementStatus.SENT ? now : request.publishAt());
         }
 
-        CourseAnnouncement saved = announcementRepository.save(CourseAnnouncement.builder()
+        CourseAnnouncement announcement = CourseAnnouncement.builder()
                 .course(course)
                 .authorId(actor.userId())
                 .authorName(authorName(actor))
@@ -68,9 +81,13 @@ public class AnnouncementServiceImpl implements AnnouncementService {
                 .body(request.body().trim())
                 .status(status == AnnouncementStatus.SENT ? AnnouncementStatus.DRAFT : status)
                 .publishAt(request.publishAt())
-                .build());
+                .build();
+        if (request.audience() != null) {
+            applyAudience(announcement, course, request.audience());
+        }
+        CourseAnnouncement saved = announcementRepository.save(announcement);
         if (status == AnnouncementStatus.SENT) {
-            send(saved, now);
+            sendToSomeone(saved, now);
         } else {
             log.info("Announcement saved id={} courseId={} status={}", saved.getId(), course.getId(), status);
         }
@@ -90,6 +107,9 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         if (request.body() != null) {
             announcement.setBody(request.body().trim());
         }
+        if (request.audience() != null) {
+            applyAudience(announcement, course, request.audience());
+        }
         if (request.publishAt() != null) {
             requireSchedulable(request.publishAt(), now);
             announcement.setPublishAt(request.publishAt());
@@ -101,6 +121,7 @@ public class AnnouncementServiceImpl implements AnnouncementService {
             if (announcement.getPublishAt() == null || !announcement.getPublishAt().isAfter(now)) {
                 throw new BusinessRuleException("Pick a publish time in the future, or publish it now");
             }
+            requireUsableAudience(announcement);
             requireCanGoOut(course, announcement.getId(), announcement.getPublishAt());
         }
         log.info("Announcement updated id={} courseId={} status={}", id, course.getId(), announcement.getStatus());
@@ -113,8 +134,9 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         Course course = requireManaged(actor, slug);
         CourseAnnouncement announcement = requireUnsent(course, id);
         Instant now = Instant.now();
+        requireUsableAudience(announcement);
         requireCanGoOut(course, announcement.getId(), now);
-        send(announcement, now);
+        sendToSomeone(announcement, now);
         return AnnouncementResponse.from(announcement);
     }
 
@@ -124,13 +146,14 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         Instant now = Instant.now();
         List<CourseAnnouncement> due = announcementRepository.findDue(now, PageRequest.of(0, batchSize));
         for (CourseAnnouncement announcement : due) {
-            if (announcement.getCourse().getStatus() == CourseStatus.PUBLISHED) {
+            if (announcement.getCourse().getStatus() == CourseStatus.PUBLISHED && announcement.hasUsableAudience()) {
                 send(announcement, now);
             } else {
-                // Nobody should hear from a course that was unpublished meanwhile; staff find it back in drafts
+                // Nobody should hear from a course that was unpublished meanwhile, and a group whose lesson was
+                // deleted can't be worked out; staff find it back in drafts
                 announcement.setStatus(AnnouncementStatus.DRAFT);
-                log.info("Scheduled announcement id={} went back to draft: course {} isn't published",
-                        announcement.getId(), announcement.getCourse().getId());
+                log.info("Scheduled announcement id={} went back to draft: course {} isn't published or its "
+                        + "audience's lesson is gone", announcement.getId(), announcement.getCourse().getId());
             }
         }
         return due.size();
@@ -141,7 +164,16 @@ public class AnnouncementServiceImpl implements AnnouncementService {
     public AnnouncementPageResponse findForManager(Actor actor, String slug, int page, int size) {
         Course course = requireManaged(actor, slug);
         return toPage(announcementRepository.findByCourseIdOrderByCreatedAtDescIdDesc(
-                course.getId(), pageRequest(page, size)));
+                course.getId(), pageRequest(page, size)), AnnouncementResponse::from);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AudienceSizeResponse countAudience(Actor actor, String slug, AudienceRequest audience) {
+        Course course = requireManaged(actor, slug);
+        CourseAnnouncement preview = CourseAnnouncement.builder().course(course).build();
+        applyAudience(preview, course, audience);
+        return new AudienceSizeResponse(findRecipients(preview, Instant.now()).size());
     }
 
     @Override
@@ -163,18 +195,38 @@ public class AnnouncementServiceImpl implements AnnouncementService {
             throw new ForbiddenActionException("Enroll in this course to read its announcements");
         }
         PageRequest request = pageRequest(page, size);
-        return toPage(announcementRepository.findByCourseIdAndStatusOrderBySentAtDescIdDesc(
-                course.getId(), AnnouncementStatus.SENT, request));
+        if (staff) {
+            return toPage(announcementRepository.findByCourseIdAndStatusOrderBySentAtDescIdDesc(
+                    course.getId(), AnnouncementStatus.SENT, request), AnnouncementResponse::from);
+        }
+        Integer studentId = learnerAccountService.findCurrentStudent(actor.email()).map(Student::getId).orElse(-1);
+        return toPage(announcementRepository.findSentToLearner(course.getId(), studentId, request),
+                AnnouncementResponse::forLearner);
     }
 
-    /** Saves it as sent and notifies every enrolled learner. */
-    private void send(CourseAnnouncement announcement, Instant now) {
+    /** For sending by hand: a group nobody is in is a mistake worth pointing out. */
+    private void sendToSomeone(CourseAnnouncement announcement, Instant now) {
+        if (send(announcement, now) == 0 && announcement.getAudience() != AnnouncementAudience.ALL) {
+            throw new BusinessRuleException("No learners are in this group right now");
+        }
+    }
+
+    /**
+     * Saves it as sent and notifies every learner in its audience as it is now.
+     *
+     * @return how many learners that is
+     */
+    private int send(CourseAnnouncement announcement, Instant now) {
         Course course = announcement.getCourse();
         announcement.setStatus(AnnouncementStatus.SENT);
         announcement.setSentAt(now);
+        List<Integer> studentIds = findRecipients(announcement, now);
+        announcement.setRecipientCount(studentIds.size());
+        if (announcement.getAudience() != AnnouncementAudience.ALL) {
+            announcement.setRecipientIds(new HashSet<>(studentIds));
+        }
         announcementRepository.save(announcement);
 
-        List<Integer> studentIds = studentCourseRepository.findStudentIdsByCourseId(course.getId());
         // The link is unique per announcement, so an unread earlier one never suppresses this one
         notificationService.notifyStudentsOnce(
                 studentIds,
@@ -183,8 +235,41 @@ public class AnnouncementServiceImpl implements AnnouncementService {
                 preview(announcement.getBody()),
                 "/learn/" + course.getSlug() + "?announcement=" + announcement.getId()
         );
-        log.info("Announcement sent id={} courseId={} recipients={}", announcement.getId(), course.getId(),
-                studentIds.size());
+        log.info("Announcement sent id={} courseId={} audience={} recipients={}", announcement.getId(),
+                course.getId(), announcement.getAudience(), studentIds.size());
+        return studentIds.size();
+    }
+
+    private List<Integer> findRecipients(CourseAnnouncement announcement, Instant now) {
+        Lesson lesson = announcement.getAudienceLesson();
+        return audienceRepository.findStudentIds(announcement.getAudience(), announcement.getCourse().getId(),
+                announcement.getAudienceDays(), lesson == null ? null : lesson.getId(), now);
+    }
+
+    /** Sets the whole audience; days and lesson are dropped when the group doesn't use them. */
+    private void applyAudience(CourseAnnouncement announcement, Course course, AudienceRequest request) {
+        AnnouncementAudience audience = AnnouncementAudience.fromValue(request.type());
+        Lesson lesson = null;
+        if (audience == AnnouncementAudience.STUCK) {
+            if (request.lessonId() == null) {
+                throw new BusinessRuleException("Pick the lesson learners are stuck on");
+            }
+            lesson = lessonRepository.findByIdAndCourseId(request.lessonId(), course.getId())
+                    .orElseThrow(() -> ResourceNotFoundException.of("Lesson", request.lessonId()));
+        }
+        Integer days = null;
+        if (audience.defaultDays() != null) {
+            days = request.days() == null ? audience.defaultDays() : request.days();
+        }
+        announcement.setAudience(audience);
+        announcement.setAudienceDays(days);
+        announcement.setAudienceLesson(lesson);
+    }
+
+    private static void requireUsableAudience(CourseAnnouncement announcement) {
+        if (!announcement.hasUsableAudience()) {
+            throw new BusinessRuleException("The lesson for this group was deleted. Pick another audience");
+        }
     }
 
     private CourseAnnouncement requireUnsent(Course course, Long id) {
@@ -226,9 +311,10 @@ public class AnnouncementServiceImpl implements AnnouncementService {
         return PageRequest.of(Math.max(page, 0), Math.max(1, Math.min(size, MAX_PAGE_SIZE)));
     }
 
-    private static AnnouncementPageResponse toPage(Page<CourseAnnouncement> result) {
+    private static AnnouncementPageResponse toPage(
+            Page<CourseAnnouncement> result, Function<CourseAnnouncement, AnnouncementResponse> mapper) {
         return new AnnouncementPageResponse(
-                result.map(AnnouncementResponse::from).getContent(),
+                result.map(mapper).getContent(),
                 result.getNumber(),
                 result.getSize(),
                 result.getTotalElements(),

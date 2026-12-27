@@ -20,6 +20,18 @@ public interface CourseAnnouncementRepository extends JpaRepository<CourseAnnoun
     Page<CourseAnnouncement> findByCourseIdAndStatusOrderBySentAtDescIdDesc(
             Integer courseId, AnnouncementStatus status, Pageable pageable);
 
+    /** Sent to everyone, or to a group this learner was in. */
+    @Query("""
+            select a from CourseAnnouncement a
+            where a.course.id = :courseId
+              and a.status = com.course_aura_hub.announcement.model.AnnouncementStatus.SENT
+              and (a.audience = com.course_aura_hub.announcement.model.AnnouncementAudience.ALL
+                or :studentId member of a.recipientIds)
+            order by a.sentAt desc, a.id desc
+            """)
+    Page<CourseAnnouncement> findSentToLearner(
+            @Param("courseId") Integer courseId, @Param("studentId") Integer studentId, Pageable pageable);
+
     Optional<CourseAnnouncement> findByIdAndCourseId(Long id, Integer courseId);
 
     /**

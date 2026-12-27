@@ -4,6 +4,8 @@ import com.course_aura_hub.announcement.dto.AnnouncementPageResponse;
 import com.course_aura_hub.announcement.dto.AnnouncementRequest;
 import com.course_aura_hub.announcement.dto.AnnouncementResponse;
 import com.course_aura_hub.announcement.dto.AnnouncementUpdateRequest;
+import com.course_aura_hub.announcement.dto.AudienceRequest;
+import com.course_aura_hub.announcement.dto.AudienceSizeResponse;
 import com.course_aura_hub.announcement.service.AnnouncementService;
 import com.course_aura_hub.auth.security.AuthUserPrincipal;
 import com.course_aura_hub.common.dto.ApiResponse;
@@ -18,6 +20,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,7 +44,7 @@ public class AnnouncementController {
             summary = "Send, schedule or draft an announcement",
             description = "Sent now unless draft is true or publishAt is a future time (up to 90 days ahead). "
                     + "Sending and scheduling need a published course, at most 5 within a day. Every enrolled "
-                    + "learner is notified when it goes out, including on Telegram when connected."
+                    + "learner, or the group in audience, is notified when it goes out, including on Telegram when connected."
     )
     public ResponseEntity<ApiResponse<AnnouncementResponse>> create(
             @PathVariable String slug,
@@ -99,6 +102,22 @@ public class AnnouncementController {
                 announcementService.findForManager(Actor.of(user), slug, page, size)));
     }
 
+    @GetMapping(MANAGE + "/audience")
+    @PreAuthorize(STAFF)
+    @Operation(
+            summary = "How many learners an audience holds now",
+            description = "type is all, inactive (days, 14 by default), not_started, stuck (lessonId, and days, 7 by "
+                    + "default) or finished_no_review. A scheduled announcement works its audience out when it goes out."
+    )
+    public ResponseEntity<ApiResponse<AudienceSizeResponse>> audience(
+            @PathVariable String slug,
+            @Valid @ModelAttribute AudienceRequest audience,
+            @AuthenticationPrincipal AuthUserPrincipal user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                announcementService.countAudience(Actor.of(user), slug, audience)));
+    }
+
     @DeleteMapping(MANAGE + "/{id}")
     @PreAuthorize(STAFF)
     @Operation(summary = "Delete an announcement", description = "Notifications already sent are kept.")
@@ -114,7 +133,7 @@ public class AnnouncementController {
     @GetMapping("/api/v1/me/courses/{slug}/announcements")
     @Operation(
             summary = "Announcements for a course I'm taking",
-            description = "Sent ones only, newest first. Enrolled learners only."
+            description = "Sent to everyone or to a group I was in, newest first. Enrolled learners only."
     )
     public ResponseEntity<ApiResponse<AnnouncementPageResponse>> forLearner(
             @PathVariable String slug,
