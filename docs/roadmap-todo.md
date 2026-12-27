@@ -169,7 +169,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 
 - [ ] **Co-instructors and teaching assistants** (L, P1)
   Roles per course: a TA can answer Q&A, grade and moderate the course chat, but not edit content or see earnings.
-- [ ] **Messages to learner segments** (M, P1)
+- [x] **Messages to learner segments** (M, P1) — done in `feat/segment-messages` (+ `feat/fe-segment-messages`); `audience` on announcements (`inactive`, `not_started`, `stuck`, `finished_no_review`), size preview at `/announcements/audience`; emails already carry an unsubscribe link
   Segments such as "inactive for 14 days", "stuck on lesson X" or "finished but didn't review" get a scheduled
   announcement or email, with an unsubscribe link.
 - [x] **Scheduled announcements** (S, P1) — done in `feat/scheduled-announcements`; `draft`/`publishAt` on create, `PATCH` and `/publish` on `/api/v1/instructor/courses/{slug}/announcements/{id}`, sent within a minute (`ANNOUNCEMENTS_PUBLISH_INTERVAL`)
