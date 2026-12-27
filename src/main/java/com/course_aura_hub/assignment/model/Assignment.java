@@ -17,8 +17,12 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "assignments")
@@ -47,6 +51,12 @@ public class Assignment {
     // When true, the lesson can only be completed by passing
     @Column(name = "required", nullable = false)
     private boolean required;
+
+    // Empty when the assignment is graded with a single score
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "rubric", nullable = false, columnDefinition = "jsonb")
+    @Builder.Default
+    private List<RubricCriterion> rubric = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
