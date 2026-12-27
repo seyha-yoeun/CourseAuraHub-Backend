@@ -1972,6 +1972,25 @@ CROSS JOIN (VALUES
 ) AS a(title, body, days)
 WHERE co.status = 'PUBLISHED' AND co.owner_id IS NOT NULL AND (a.days > 100 OR random() < 0.7);
 
+-- One to a group only: learners who finished without leaving a review
+WITH finished AS (
+    SELECT sc.course_id, sc.student_id
+    FROM student_courses sc JOIN students st ON st.id = sc.student_id
+    WHERE sc.completed AND st.user_id IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM course_reviews r WHERE r.course_id = sc.course_id AND r.student_id = sc.student_id)
+), sent AS (
+    INSERT INTO course_announcements (course_id, author_id, author_name, title, body, created_at, sent_at, audience, recipient_count)
+    SELECT co.id, co.owner_id, co.instructor, 'How did you find the course?',
+           'Congratulations on finishing! A short review helps other learners decide, and helps me improve the course.',
+           now() - interval '2 days', now() - interval '2 days', 'FINISHED_NO_REVIEW',
+           (SELECT count(*) FROM finished f WHERE f.course_id = co.id)
+    FROM courses co
+    WHERE co.status = 'PUBLISHED' AND co.owner_id IS NOT NULL AND EXISTS (SELECT 1 FROM finished f WHERE f.course_id = co.id)
+    RETURNING id, course_id
+)
+INSERT INTO course_announcement_recipients (announcement_id, student_id)
+SELECT s.id, f.student_id FROM sent s JOIN finished f ON f.course_id = s.course_id;
+
 INSERT INTO course_revisions (course_id, submitted_by, changes, previous, summary, status, review_note, reviewed_by, reviewed_at, created_at, updated_at)
 SELECT co.id, co.owner_id,
        jsonb_build_object('title', co.title || x.suffix, 'price', co.price + x.price_delta)::text,
@@ -2535,7 +2554,8 @@ FROM learner_reminders r JOIN students st ON st.id = r.student_id JOIN courses c
 INSERT INTO seed_tmp.notes
 SELECT st.user_id, 'ANNOUNCEMENT', co.title || ': ' || a.title, a.body, '/learn/' || co.slug || '?announcement=' || a.id, a.created_at
 FROM course_announcements a JOIN courses co ON co.id = a.course_id JOIN enrollments e ON e.course_id = a.course_id AND e.enrolled_at <= a.created_at::date
-JOIN students st ON st.id = e.student_id WHERE st.user_id IS NOT NULL;
+JOIN students st ON st.id = e.student_id WHERE st.user_id IS NOT NULL
+  AND (a.audience = 'ALL' OR EXISTS (SELECT 1 FROM course_announcement_recipients r WHERE r.announcement_id = a.id AND r.student_id = st.id));
 INSERT INTO seed_tmp.notes
 SELECT st.user_id, 'LIVE_SESSION', CASE WHEN ls.cancelled THEN 'Live class cancelled' ELSE 'Live class scheduled' END,
        ls.title || ' on ' || to_char(ls.starts_at, 'DD Mon at HH24:MI') || ' (UTC).', '/learn/' || co.slug || '?live=' || ls.id,

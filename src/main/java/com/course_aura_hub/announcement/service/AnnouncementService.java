@@ -4,6 +4,8 @@ import com.course_aura_hub.announcement.dto.AnnouncementPageResponse;
 import com.course_aura_hub.announcement.dto.AnnouncementRequest;
 import com.course_aura_hub.announcement.dto.AnnouncementResponse;
 import com.course_aura_hub.announcement.dto.AnnouncementUpdateRequest;
+import com.course_aura_hub.announcement.dto.AudienceRequest;
+import com.course_aura_hub.announcement.dto.AudienceSizeResponse;
 import com.course_aura_hub.common.security.Actor;
 
 public interface AnnouncementService {
@@ -15,7 +17,7 @@ public interface AnnouncementService {
     int MAX_SCHEDULE_DAYS = 90;
 
     /**
-     * Saves the announcement. Sent now, every enrolled learner is notified in the same transaction; a draft or a
+     * Saves the announcement. Sent now, every learner in its audience is notified in the same transaction; a draft or a
      * scheduled one notifies nobody yet.
      */
     AnnouncementResponse create(Actor actor, String slug, AnnouncementRequest request);
@@ -35,8 +37,11 @@ public interface AnnouncementService {
 
     AnnouncementPageResponse findForManager(Actor actor, String slug, int page, int size);
 
+    /** How many learners the audience holds right now. A scheduled announcement decides again when it goes out. */
+    AudienceSizeResponse countAudience(Actor actor, String slug, AudienceRequest audience);
+
     void delete(Actor actor, String slug, Long id);
 
-    /** Sent announcements, for enrolled learners; course staff can read them too. */
+    /** Announcements sent to everyone or to a group the learner was in; course staff can read them all. */
     AnnouncementPageResponse findForLearner(Actor actor, String slug, int page, int size);
 }

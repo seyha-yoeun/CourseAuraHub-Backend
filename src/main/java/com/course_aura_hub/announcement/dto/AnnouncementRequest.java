@@ -1,5 +1,6 @@
 package com.course_aura_hub.announcement.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -15,11 +16,13 @@ public record AnnouncementRequest(
         // True saves it without sending
         Boolean draft,
         // A future time schedules it; omit to send now
-        Instant publishAt
+        Instant publishAt,
+        // Omit to reach everyone enrolled
+        @Valid AudienceRequest audience
 ) {
 
     public AnnouncementRequest(String title, String body) {
-        this(title, body, null, null);
+        this(title, body, null, null, null);
     }
 
     public boolean isDraft() {

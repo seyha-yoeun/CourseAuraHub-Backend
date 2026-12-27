@@ -1,5 +1,6 @@
 package com.course_aura_hub.announcement.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -17,6 +18,8 @@ public record AnnouncementUpdateRequest(
         @Pattern(regexp = "(?s).*\\S.*", message = "Message must not be blank")
         String body,
         Boolean draft,
-        Instant publishAt
+        Instant publishAt,
+        // Replaces the whole audience, days and lesson included
+        @Valid AudienceRequest audience
 ) {
 }
