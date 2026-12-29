@@ -62,7 +62,8 @@ class TrainingDeadlineIntegrationTest extends LearnerIntegrationTestSupport {
         mockMvc.perform(as(owner, get(org + "/overdue")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
-        assertThat(messages(member, "ENROLLED")).singleElement().asString().contains("Finish it by");
+        // Enrolling sends its own notice too; only the organization's mentions the deadline
+        assertThat(messages(member, "ENROLLED")).filteredOn(message -> message.contains("Finish it by")).hasSize(1);
     }
 
     @Test
