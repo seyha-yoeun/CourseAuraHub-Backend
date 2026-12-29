@@ -36,6 +36,26 @@ public class SeatAssignment {
     @Column(name = "assigned_at", nullable = false, updatable = false)
     private Instant assignedAt;
 
+    /** When the organization wants the course finished; null means no deadline. */
+    @Column(name = "due_at")
+    private Instant dueAt;
+
+    @Column(name = "due_soon_notified_at")
+    private Instant dueSoonNotifiedAt;
+
+    @Column(name = "overdue_notified_at")
+    private Instant overdueNotifiedAt;
+
+    /**
+     * Sets, moves or removes the deadline and starts its reminders over. The member is told about the deadline when it
+     * is set, so one that is already closer than {@code remindUntil} gets no separate "due soon" reminder.
+     */
+    public void changeDeadline(Instant dueAt, Instant remindUntil) {
+        this.dueAt = dueAt;
+        this.dueSoonNotifiedAt = dueAt != null && !dueAt.isAfter(remindUntil) ? Instant.now() : null;
+        this.overdueNotifiedAt = null;
+    }
+
     @PrePersist
     void onCreate() {
         if (assignedAt == null) {

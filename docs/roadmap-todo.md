@@ -189,8 +189,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 
 ## 7. Organizations (B2B)
 
-- [ ] **Assigned training with due dates** (M, P1)
-  Org admins assign courses to members with a deadline, reminders and an overdue report.
+- [x] **Assigned training with due dates** (M, P1) — done in `feat/assigned-training` (+ `feat/fe-assigned-training`); managers set, move or remove a deadline on an assigned seat; one reminder 3 days before and one after (`TRAINING_REMINDER_BEFORE`), an overdue report for managers and a "due" list in My learning
 - [ ] **Org analytics and exports** (M, P1)
   Progress, completions and time spent per team, as CSV or PDF reports.
 - [ ] **Teams inside an organization** (M, P1)

@@ -214,6 +214,11 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
         queries.put("enrollments", """
                 select c.slug, e.enrolled_at as "enrolledAt", e.amount from enrollments e
                 join courses c on c.id = e.course_id where e.student_id = :studentId order by e.enrolled_at""");
+        queries.put("assignedTraining", """
+                select o.name as organization, c.slug, a.assigned_at as "assignedAt", a.due_at as "dueAt"
+                from organization_seat_assignments a join organization_seats s on s.id = a.seat_id
+                join organizations o on o.id = s.organization_id join courses c on c.id = s.course_id
+                where a.user_id = :userId order by a.assigned_at""");
         queries.put("orders", """
                 select o.order_number as "orderNumber", c.slug, o.list_amount as "listAmount",
                        o.discount_amount as "discountAmount", o.amount, o.currency, o.status, o.provider,

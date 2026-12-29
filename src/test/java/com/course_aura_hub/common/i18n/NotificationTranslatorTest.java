@@ -54,6 +54,9 @@ class NotificationTranslatorTest {
         assertThat(translator.title("New course from Sokha Chan", Language.KM)).isEqualTo("វគ្គសិក្សាថ្មីពី Sokha Chan");
         assertThat(translator.message("Sokha Chan scheduled Office hours on Fri 1 Jan 2027, 09:00 (UTC).", Language.KM))
                 .isEqualTo("Sokha Chan បានកំណត់ពេល Office hours នៅ Fri 1 Jan 2027, 09:00 (UTC)។");
+        // Assigned training: a deadline isn't mistaken for part of the course title
+        assertThat(translator.message("Acme gave you access to Nuxt 3 Mastery. Finish it by Fri 1 Jan 2027, 09:00 (UTC).", Language.KM))
+                .isEqualTo("Acme បានផ្ដល់សិទ្ធិឱ្យអ្នកចូលរៀន Nuxt 3 Mastery។ សូមបញ្ចប់វាត្រឹម Fri 1 Jan 2027, 09:00 (UTC)។");
         // Abandoned carts: one course, one more, several more
         assertThat(translator.message("Nuxt 3 Mastery is still in your cart.", Language.KM))
                 .isEqualTo("Nuxt 3 Mastery នៅក្នុងរទេះរបស់អ្នកនៅឡើយ។");
