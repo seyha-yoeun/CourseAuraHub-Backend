@@ -174,7 +174,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   announcement or email, with an unsubscribe link.
 - [x] **Scheduled announcements** (S, P1) — done in `feat/scheduled-announcements`; `draft`/`publishAt` on create, `PATCH` and `/publish` on `/api/v1/instructor/courses/{slug}/announcements/{id}`, sent within a minute (`ANNOUNCEMENTS_PUBLISH_INTERVAL`)
   Announcements exist; add publish-at times and a draft state.
-- [ ] **Video drop-off analytics** (M, P1)
+- [x] **Video drop-off analytics** (M, P1) — done in `feat/video-drop-off` (+ `feat/fe-video-drop-off`); `GET /api/v1/instructor/courses/{slug}/lessons/{lessonId}/drop-off`, opened from the lesson funnel in course analytics
   Where learners stop watching each video, built from `lesson_watch_positions`.
 - [ ] **Import and duplicate a curriculum** (M, P1)
   Import sections and lessons from JSON or CSV, and copy a course as a template.
