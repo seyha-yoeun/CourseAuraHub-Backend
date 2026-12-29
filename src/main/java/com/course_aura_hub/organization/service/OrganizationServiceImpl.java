@@ -26,6 +26,7 @@ import com.course_aura_hub.enrollment.service.EnrollmentService;
 import com.course_aura_hub.learner.service.LearnerAccountService;
 import com.course_aura_hub.notification.model.NotificationType;
 import com.course_aura_hub.notification.service.NotificationService;
+import com.course_aura_hub.organization.config.TrainingReminderProperties;
 import com.course_aura_hub.organization.dto.OrganizationDtos;
 import com.course_aura_hub.organization.model.Organization;
 import com.course_aura_hub.organization.model.OrganizationInvite;
@@ -66,6 +67,7 @@ public class OrganizationServiceImpl implements OrganizationService {
     private static final Duration INVITE_VALIDITY = Duration.ofDays(14);
     private static final String TOKEN_PURPOSE = "organization-invite";
 
+    private final OrganizationAccess access;
     private final OrganizationRepository organizationRepository;
     private final OrganizationMemberRepository memberRepository;
     private final OrganizationSeatRepository seatRepository;
@@ -84,19 +86,21 @@ public class OrganizationServiceImpl implements OrganizationService {
     private final SecureTokenGenerator tokenGenerator;
     private final TokenHasher tokenHasher;
     private final UserLanguages userLanguages;
+    private final TrainingReminderProperties trainingReminders;
     private final String inviteUrl;
 
     public OrganizationServiceImpl(
-            OrganizationRepository organizationRepository, OrganizationMemberRepository memberRepository,
+            OrganizationAccess access, OrganizationRepository organizationRepository, OrganizationMemberRepository memberRepository,
             OrganizationSeatRepository seatRepository, SeatAssignmentRepository assignmentRepository,
             OrganizationInviteRepository inviteRepository, UserRepository userRepository, CourseRepository courseRepository,
             EnrollmentService enrollmentService, LearnerAccountService learnerAccountService,
             StudentCourseRepository studentCourseRepository, LessonRepository lessonRepository,
             LessonProgressRepository progressRepository, CourseCertificateRepository certificateRepository,
             NotificationService notificationService, EmailSender emailSender, SecureTokenGenerator tokenGenerator,
-            TokenHasher tokenHasher, UserLanguages userLanguages,
+            TokenHasher tokenHasher, UserLanguages userLanguages, TrainingReminderProperties trainingReminders,
             @Value("${app.organizations.invite-url:http://localhost:3000/organizations/join}") String inviteUrl
     ) {
+        this.access = access;
         this.organizationRepository = organizationRepository;
         this.memberRepository = memberRepository;
         this.seatRepository = seatRepository;
@@ -115,6 +119,7 @@ public class OrganizationServiceImpl implements OrganizationService {
         this.tokenGenerator = tokenGenerator;
         this.tokenHasher = tokenHasher;
         this.userLanguages = userLanguages;
+        this.trainingReminders = trainingReminders;
         this.inviteUrl = inviteUrl;
     }
 
@@ -147,7 +152,7 @@ public class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional
     public OrganizationDtos.Seat setSeats(String slug, OrganizationDtos.SeatRequest request) {
-        Organization organization = requireOrganization(slug);
+        Organization organization = access.requireOrganization(slug);
         Course course = courseRepository.findBySlug(request.courseSlug())
                 .orElseThrow(() -> ResourceNotFoundException.of("Course", request.courseSlug()));
         OrganizationSeat seat = seatRepository.findForUpdate(organization.getId(), course.getId())
@@ -177,16 +182,16 @@ public class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional(readOnly = true)
     public OrganizationDtos.Detail find(Actor actor, String slug) {
-        Organization organization = requireOrganization(slug);
-        OrganizationRole role = requireMembership(organization, actor).getRole();
+        Organization organization = access.requireOrganization(slug);
+        OrganizationRole role = access.requireMembership(organization, actor).getRole();
         return detail(organization, role, role.canManage() || actor.admin());
     }
 
     @Override
     @Transactional
     public OrganizationDtos.Invite invite(Actor actor, String slug, OrganizationDtos.InviteRequest request) {
-        Organization organization = requireOrganization(slug);
-        OrganizationRole inviter = requireManager(organization, actor);
+        Organization organization = access.requireOrganization(slug);
+        OrganizationRole inviter = access.requireManager(organization, actor);
         OrganizationRole role = StringUtils.hasText(request.role()) ? parseRole(request.role()) : OrganizationRole.MEMBER;
         if (role == OrganizationRole.OWNER || (role == OrganizationRole.MANAGER && inviter != OrganizationRole.OWNER && !actor.admin())) {
             throw new ForbiddenActionException("Only the owner can invite managers");
@@ -230,9 +235,9 @@ public class OrganizationServiceImpl implements OrganizationService {
 
     @Override
     @Transactional
-    public OrganizationDtos.Seat assignSeat(Actor actor, String slug, String courseSlug, UUID memberId) {
-        Organization organization = requireOrganization(slug);
-        requireManager(organization, actor);
+    public OrganizationDtos.Seat assignSeat(Actor actor, String slug, String courseSlug, UUID memberId, Instant dueAt) {
+        Organization organization = access.requireOrganization(slug);
+        access.requireManager(organization, actor);
         memberRepository.findById(new OrganizationMember.Id(organization.getId(), memberId))
                 .orElseThrow(() -> new BusinessRuleException("Only members of this organization can get a seat"));
         Course course = courseRepository.findBySlug(courseSlug).orElseThrow(() -> ResourceNotFoundException.of("Course", courseSlug));
@@ -251,12 +256,18 @@ public class OrganizationServiceImpl implements OrganizationService {
             throw new DuplicateResourceException("This member already has access to the course");
         }
         enrollmentService.create(new EnrollmentCreateRequest(student.getId(), course.getId(), BigDecimal.ZERO, null));
-        assignmentRepository.save(SeatAssignment.builder()
+        SeatAssignment assignment = SeatAssignment.builder()
                 .id(new SeatAssignment.Id(seat.getId(), memberId))
                 .assignedBy(actor.userId())
-                .build());
+                .build();
+        assignment.changeDeadline(dueAt, Instant.now().plus(trainingReminders.remindBefore()));
+        assignmentRepository.save(assignment);
+        String message = dueAt == null
+                ? "%s gave you access to %s.".formatted(organization.getName(), course.getTitle())
+                : "%s gave you access to %s. Finish it by %s (UTC).".formatted(organization.getName(), course.getTitle(),
+                        TrainingDeadlineServiceImpl.readable(dueAt));
         notificationService.notifyUsers(List.of(memberId), NotificationType.ENROLLED, "You're enrolled",
-                "%s gave you access to %s.".formatted(organization.getName(), course.getTitle()), "/learn/" + course.getSlug());
+                message, "/learn/" + course.getSlug());
         log.info("Seat assigned organizationId={} courseId={} userId={}", organization.getId(), course.getId(), memberId);
         return new OrganizationDtos.Seat(course.getSlug(), course.getTitle(), seat.getTotal(), (int) used + 1);
     }
@@ -264,8 +275,8 @@ public class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional
     public void removeMember(Actor actor, String slug, UUID memberId) {
-        Organization organization = requireOrganization(slug);
-        OrganizationRole remover = requireManager(organization, actor);
+        Organization organization = access.requireOrganization(slug);
+        OrganizationRole remover = access.requireManager(organization, actor);
         OrganizationMember member = memberRepository.findById(new OrganizationMember.Id(organization.getId(), memberId))
                 .orElseThrow(() -> ResourceNotFoundException.of("Member", memberId));
         if (member.getRole() == OrganizationRole.OWNER) {
@@ -282,13 +293,12 @@ public class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional(readOnly = true)
     public List<OrganizationDtos.MemberProgress> progress(Actor actor, String slug) {
-        Organization organization = requireOrganization(slug);
-        requireManager(organization, actor);
+        Organization organization = access.requireOrganization(slug);
+        access.requireManager(organization, actor);
         List<OrganizationSeat> seats = seatRepository.findByOrganizationIdOrderByIdAsc(organization.getId());
         Map<Integer, OrganizationSeat> seatsById = seats.stream().collect(Collectors.toMap(OrganizationSeat::getId, Function.identity()));
-        Map<UUID, List<OrganizationSeat>> seatsByUser = assignmentRepository.findByIdSeatIdIn(seatsById.keySet()).stream()
-                .collect(Collectors.groupingBy(assignment -> assignment.getId().getUserId(),
-                        Collectors.mapping(assignment -> seatsById.get(assignment.getId().getSeatId()), Collectors.toList())));
+        Map<UUID, List<SeatAssignment>> assignmentsByUser = assignmentRepository.findByIdSeatIdIn(seatsById.keySet()).stream()
+                .collect(Collectors.groupingBy(assignment -> assignment.getId().getUserId()));
 
         List<OrganizationDtos.MemberProgress> result = new ArrayList<>();
         for (OrganizationMember member : memberRepository.findByIdOrganizationIdOrderByJoinedAtAsc(organization.getId())) {
@@ -297,8 +307,9 @@ public class OrganizationServiceImpl implements OrganizationService {
                 continue;
             }
             Optional<Student> student = learnerAccountService.findCurrentStudent(user.getEmail());
-            List<OrganizationDtos.CourseProgress> courses = seatsByUser.getOrDefault(user.getId(), List.of()).stream()
-                    .map(seat -> courseProgress(seat.getCourse(), student.orElse(null)))
+            List<OrganizationDtos.CourseProgress> courses = assignmentsByUser.getOrDefault(user.getId(), List.of()).stream()
+                    .map(assignment -> courseProgress(seatsById.get(assignment.getId().getSeatId()).getCourse(),
+                            student.orElse(null), assignment.getDueAt()))
                     .toList();
             result.add(new OrganizationDtos.MemberProgress(user.getId(), fullName(user),
                     member.getRole().name().toLowerCase(Locale.ROOT), courses));
@@ -306,17 +317,19 @@ public class OrganizationServiceImpl implements OrganizationService {
         return result;
     }
 
-    private OrganizationDtos.CourseProgress courseProgress(Course course, Student student) {
+    private OrganizationDtos.CourseProgress courseProgress(Course course, Student student, Instant dueAt) {
+        boolean pastDue = dueAt != null && dueAt.isBefore(Instant.now());
         int total = (int) lessonRepository.countByCourseId(course.getId());
         if (student == null) {
-            return new OrganizationDtos.CourseProgress(course.getSlug(), course.getTitle(), 0, total, false, null);
+            return new OrganizationDtos.CourseProgress(course.getSlug(), course.getTitle(), 0, total, false, null, dueAt, pastDue);
         }
         int done = (int) progressRepository.countCompleted(student.getId(), course.getId());
         String certificate = certificateRepository.findByStudentIdAndCourseId(student.getId(), course.getId())
                 .map(CourseCertificate::getCertificateNumber).orElse(null);
         boolean completed = studentCourseRepository.findByStudentIdAndCourseId(student.getId(), course.getId())
                 .map(link -> link.isCompleted()).orElse(false);
-        return new OrganizationDtos.CourseProgress(course.getSlug(), course.getTitle(), done, total, completed, certificate);
+        return new OrganizationDtos.CourseProgress(course.getSlug(), course.getTitle(), done, total, completed, certificate,
+                dueAt, pastDue && !completed);
     }
 
     private OrganizationDtos.Detail detail(Organization organization, OrganizationRole role, boolean showMembers) {
@@ -340,28 +353,6 @@ public class OrganizationServiceImpl implements OrganizationService {
         return new OrganizationDtos.Summary(organization.getSlug(), organization.getName(),
                 role == null ? null : role.name().toLowerCase(Locale.ROOT),
                 (int) memberRepository.countByIdOrganizationId(organization.getId()));
-    }
-
-    /** Admins act as owners of every organization. */
-    private OrganizationMember requireMembership(Organization organization, Actor actor) {
-        return memberRepository.findById(new OrganizationMember.Id(organization.getId(), actor.userId()))
-                .or(() -> actor.admin()
-                        ? Optional.of(OrganizationMember.builder().role(OrganizationRole.OWNER).build())
-                        : Optional.empty())
-                // Non-members can't tell an organization exists
-                .orElseThrow(() -> ResourceNotFoundException.of("Organization", organization.getSlug()));
-    }
-
-    private OrganizationRole requireManager(Organization organization, Actor actor) {
-        OrganizationRole role = requireMembership(organization, actor).getRole();
-        if (!role.canManage()) {
-            throw new ForbiddenActionException("Only the organization's managers can do this");
-        }
-        return role;
-    }
-
-    private Organization requireOrganization(String slug) {
-        return organizationRepository.findBySlug(slug).orElseThrow(() -> ResourceNotFoundException.of("Organization", slug));
     }
 
     private void sendInvite(String email, String organizationName, String link, Instant expiresAt, Language language) {

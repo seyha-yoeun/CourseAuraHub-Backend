@@ -1425,7 +1425,13 @@ BEGIN
             LOOP
                 v_at := v_member.joined_at + interval '1 day';
                 CONTINUE WHEN v_at > now() - interval '1 hour';
-                INSERT INTO organization_seat_assignments (seat_id, user_id, assigned_by, assigned_at) VALUES (v_seat_id, v_member.user_id, v_owner, v_at);
+                -- Some seats carry a deadline: a few are overdue (already reminded), the rest are still ahead
+                INSERT INTO organization_seat_assignments (seat_id, user_id, assigned_by, assigned_at, due_at)
+                VALUES (v_seat_id, v_member.user_id, v_owner, v_at,
+                        CASE WHEN v_member.student_id % 5 < 3
+                             THEN greatest(v_at + interval '14 days', now() + make_interval(days => v_member.student_id * 7 % 43 - 12)) END);
+                UPDATE organization_seat_assignments SET due_soon_notified_at = due_at - interval '3 days', overdue_notified_at = due_at + interval '1 hour'
+                WHERE seat_id = v_seat_id AND user_id = v_member.user_id AND due_at < now() - interval '1 hour';
                 PERFORM seed_tmp.enroll(v_member.student_id, v_seat.course_id, v_at, 'fake', NULL, false);
                 PERFORM seed_tmp.progress(v_member.student_id, v_seat.course_id, seed_tmp.rint(0, 22), v_at);
             END LOOP;
