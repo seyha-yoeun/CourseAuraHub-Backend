@@ -4,6 +4,7 @@ import com.course_aura_hub.auth.security.AuthUserPrincipal;
 import com.course_aura_hub.common.dto.ApiResponse;
 import com.course_aura_hub.common.security.Actor;
 import com.course_aura_hub.instructor.dto.CourseAnalyticsResponse;
+import com.course_aura_hub.instructor.dto.VideoDropOffResponse;
 import com.course_aura_hub.instructor.service.InstructorAnalyticsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -34,5 +35,20 @@ public class InstructorAnalyticsController {
             @AuthenticationPrincipal AuthUserPrincipal user
     ) {
         return ResponseEntity.ok(ApiResponse.success(analyticsService.courseAnalytics(Actor.of(user), slug)));
+    }
+
+    @GetMapping("/api/v1/instructor/courses/{slug}/lessons/{lessonId}/drop-off")
+    @PreAuthorize("hasAnyRole('ADMIN', 'INSTRUCTOR')")
+    @Operation(
+            summary = "Video drop-off",
+            description = "Where learners stopped watching one video and never came back, in equal stretches of its length. "
+                    + "Aggregates only."
+    )
+    public ResponseEntity<ApiResponse<VideoDropOffResponse>> dropOff(
+            @PathVariable String slug,
+            @PathVariable Integer lessonId,
+            @AuthenticationPrincipal AuthUserPrincipal user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(analyticsService.videoDropOff(Actor.of(user), slug, lessonId)));
     }
 }

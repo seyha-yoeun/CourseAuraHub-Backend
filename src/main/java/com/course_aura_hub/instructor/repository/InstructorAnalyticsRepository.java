@@ -6,7 +6,9 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Read-only aggregates for a course's analytics. Only counts and averages leave the database, never learner rows.
@@ -44,6 +46,54 @@ public interface InstructorAnalyticsRepository extends Repository<Course, Intege
         long getGraded();
         BigDecimal getAverageScore();
     }
+
+    interface VideoStats {
+        String getTitle();
+        String getType();
+        Integer getDurationSeconds();
+        int getDurationMinutes();
+        Integer getFurthestSecond();
+        long getFinished();
+        long getStillWatching();
+    }
+
+    interface SegmentStops {
+        int getSegment();
+        long getLearners();
+    }
+
+    @Query(value = """
+            select l.title as title, l.type as type, l.duration_seconds as durationSeconds,
+                   l.duration_minutes as durationMinutes,
+                   (select max(w.position_seconds) from lesson_watch_positions w where w.lesson_id = l.id) as furthestSecond,
+                   (select count(*) from lesson_progress lp
+                    join student_courses sc on sc.student_id = lp.student_id and sc.course_id = :courseId
+                    where lp.lesson_id = l.id) as finished,
+                   (select count(*) from lesson_watch_positions w
+                    join student_courses sc on sc.student_id = w.student_id and sc.course_id = :courseId
+                    where w.lesson_id = l.id and w.updated_at >= :idleSince
+                      and not exists (select 1 from lesson_progress lp
+                                      where lp.student_id = w.student_id and lp.lesson_id = w.lesson_id)) as stillWatching
+            from lessons l
+            join course_sections s on s.id = l.section_id
+            where l.id = :lessonId and s.course_id = :courseId
+            """, nativeQuery = true)
+    Optional<VideoStats> findVideoStats(@Param("courseId") Integer courseId, @Param("lessonId") Integer lessonId,
+                                        @Param("idleSince") Instant idleSince);
+
+    /** Learners who left the video before {@code idleSince} without completing it; a finished one being rewatched isn't a stop. */
+    @Query(value = """
+            select least(w.position_seconds / :segmentSeconds, :lastSegment) as segment, count(*) as learners
+            from lesson_watch_positions w
+            join student_courses sc on sc.student_id = w.student_id and sc.course_id = :courseId
+            where w.lesson_id = :lessonId and w.updated_at < :idleSince
+              and not exists (select 1 from lesson_progress lp
+                              where lp.student_id = w.student_id and lp.lesson_id = w.lesson_id)
+            group by 1
+            """, nativeQuery = true)
+    List<SegmentStops> findStops(@Param("courseId") Integer courseId, @Param("lessonId") Integer lessonId,
+                                 @Param("idleSince") Instant idleSince, @Param("segmentSeconds") int segmentSeconds,
+                                 @Param("lastSegment") int lastSegment);
 
     @Query(value = """
             select l.id as lessonId, s.title as sectionTitle, l.title as title, l.type as type,
