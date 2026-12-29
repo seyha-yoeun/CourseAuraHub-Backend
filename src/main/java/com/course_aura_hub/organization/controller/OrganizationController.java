@@ -87,12 +87,12 @@ public class OrganizationController {
     }
 
     @PostMapping(MINE + "/{slug}/seats/{courseSlug}/assignments")
-    @Operation(summary = "Give a member a seat", description = "Managers. Enrolls the member in the course for free.")
+    @Operation(summary = "Give a member a seat", description = "Managers. Enrolls the member in the course for free, with an optional deadline.")
     public ResponseEntity<ApiResponse<OrganizationDtos.Seat>> assign(
             @PathVariable String slug, @PathVariable String courseSlug,
             @Valid @RequestBody OrganizationDtos.AssignRequest request, @AuthenticationPrincipal AuthUserPrincipal user) {
         return ResponseEntity.ok(ApiResponse.success("Seat assigned",
-                organizationService.assignSeat(Actor.of(user), slug, courseSlug, request.userId())));
+                organizationService.assignSeat(Actor.of(user), slug, courseSlug, request.userId(), request.dueAt())));
     }
 
     @DeleteMapping(MINE + "/{slug}/members/{userId}")

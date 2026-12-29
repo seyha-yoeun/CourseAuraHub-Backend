@@ -250,6 +250,14 @@ app:
     repeat: ${CART_REMINDER_REPEAT:7d}
     batch-size: ${CART_REMINDER_BATCH_SIZE:500}
 
+  training-reminders:
+    # Courses an organization assigned with a deadline: one reminder before it, one once it has passed
+    enabled: ${TRAINING_REMINDERS_ENABLED:true}
+    # Daily at 08:30, server time
+    cron: ${TRAINING_REMINDERS_CRON:0 30 8 * * *}
+    remind-before: ${TRAINING_REMINDER_BEFORE:3d}
+    batch-size: ${TRAINING_REMINDER_BATCH_SIZE:200}
+
   wishlist:
     # How often sales that have just started are announced to the learners who wishlisted the course
     price-alert-interval: ${WISHLIST_PRICE_ALERT_INTERVAL:PT5M}

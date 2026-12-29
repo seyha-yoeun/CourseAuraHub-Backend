@@ -3,6 +3,7 @@ package com.course_aura_hub.organization.service;
 import com.course_aura_hub.common.security.Actor;
 import com.course_aura_hub.organization.dto.OrganizationDtos;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,7 +24,8 @@ public interface OrganizationService {
 
     OrganizationDtos.Summary accept(Actor actor, String token);
 
-    OrganizationDtos.Seat assignSeat(Actor actor, String slug, String courseSlug, UUID memberId);
+    /** @param dueAt when the member should finish the course; null for no deadline */
+    OrganizationDtos.Seat assignSeat(Actor actor, String slug, String courseSlug, UUID memberId, Instant dueAt);
 
     void removeMember(Actor actor, String slug, UUID memberId);
 
