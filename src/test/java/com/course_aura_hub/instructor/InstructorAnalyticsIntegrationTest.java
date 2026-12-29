@@ -73,6 +73,62 @@ class InstructorAnalyticsIntegrationTest extends LearnerIntegrationTestSupport {
         mockMvc.perform(get(analytics(slug))).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void videoDropOffShowsWhereLearnersStopped() throws Exception {
+        TestUser admin = registerAdmin();
+        String slug = createCourse(admin);
+        int section = createSection(admin, slug);
+        int video = createLesson(admin, slug, section, "Deep dive", "video");
+        int article = createLesson(admin, slug, section, "Notes", "article");
+
+        TestUser finisher = registerUser();
+        enroll(finisher, slug);
+        complete(finisher, video);
+        // Rewatching a finished video isn't a stop
+        stopAt(finisher, video, 20);
+        for (int seconds : new int[]{65, 70, 299}) {
+            TestUser quitter = registerUser();
+            enroll(quitter, slug);
+            stopAt(quitter, video, seconds);
+        }
+        jdbcTemplate.update("update lesson_watch_positions set updated_at = now() - interval '10 days' where lesson_id = ?", video);
+        TestUser recent = registerUser();
+        enroll(recent, slug);
+        stopAt(recent, video, 100);
+
+        // Five minutes make twenty stretches of 15 seconds
+        mockMvc.perform(as(admin, get(dropOff(slug, video))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.lengthSeconds").value(300))
+                .andExpect(jsonPath("$.data.finished").value(1))
+                .andExpect(jsonPath("$.data.stopped").value(3))
+                .andExpect(jsonPath("$.data.stillWatching").value(1))
+                .andExpect(jsonPath("$.data.segments.length()").value(20))
+                .andExpect(jsonPath("$.data.segments[1].stopped").value(0))
+                .andExpect(jsonPath("$.data.segments[1].remainingRate").value(100.0))
+                .andExpect(jsonPath("$.data.segments[4].startSeconds").value(60))
+                .andExpect(jsonPath("$.data.segments[4].stopped").value(2))
+                .andExpect(jsonPath("$.data.segments[4].remainingRate").value(50.0))
+                .andExpect(jsonPath("$.data.segments[19].endSeconds").value(300))
+                .andExpect(jsonPath("$.data.segments[19].stopped").value(1))
+                .andExpect(jsonPath("$.data.segments[19].remainingRate").value(25.0))
+                .andExpect(jsonPath("$..email").doesNotExist());
+
+        mockMvc.perform(as(admin, get(dropOff(slug, article)))).andExpect(status().isBadRequest());
+        // A lesson of another course, and someone who doesn't manage this one
+        mockMvc.perform(as(admin, get(dropOff(createCourse(admin), video)))).andExpect(status().isNotFound());
+        mockMvc.perform(as(finisher, get(dropOff(slug, video)))).andExpect(status().isForbidden());
+    }
+
+    private static String dropOff(String slug, int lessonId) {
+        return "/api/v1/instructor/courses/" + slug + "/lessons/" + lessonId + "/drop-off";
+    }
+
+    private void stopAt(TestUser learner, int lessonId, int seconds) throws Exception {
+        mockMvc.perform(asJson(learner, put("/api/v1/me/lessons/" + lessonId + "/position"), Map.of("positionSeconds", seconds)))
+                .andExpect(status().is2xxSuccessful());
+    }
+
     private void complete(TestUser learner, int lessonId) throws Exception {
         mockMvc.perform(as(learner, put("/api/v1/me/lessons/" + lessonId + "/completion")))
                 .andExpect(status().isOk());
