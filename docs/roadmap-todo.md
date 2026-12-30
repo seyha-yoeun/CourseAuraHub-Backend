@@ -190,8 +190,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 ## 7. Organizations (B2B)
 
 - [x] **Assigned training with due dates** (M, P1) — done in `feat/assigned-training` (+ `feat/fe-assigned-training`); managers set, move or remove a deadline on an assigned seat; one reminder 3 days before and one after (`TRAINING_REMINDER_BEFORE`), an overdue report for managers and a "due" list in My learning
-- [ ] **Org analytics and exports** (M, P1)
-  Progress, completions and time spent per team, as CSV or PDF reports.
+- [x] **Org analytics and exports** (M, P1) — done in `feat/org-analytics` (+ `feat/fe-org-analytics`); totals and per-course figures at `/api/v1/me/organizations/{slug}/analytics`, one row per member and course in `/exports/training.csv`. Per organization for now: grouping by team comes with "Teams inside an organization"
 - [ ] **Teams inside an organization** (M, P1)
   Groups of members for assigning courses and reporting.
 - [ ] **Single sign-on per organization** (L, P2)
