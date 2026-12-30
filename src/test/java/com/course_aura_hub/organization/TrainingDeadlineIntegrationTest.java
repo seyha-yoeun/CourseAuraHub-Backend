@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -147,6 +148,62 @@ class TrainingDeadlineIntegrationTest extends LearnerIntegrationTestSupport {
 
         setDeadline(owner, null, 200);
         mockMvc.perform(as(member, get("/api/v1/me/training"))).andExpect(jsonPath("$.data.length()").value(0));
+    }
+
+    @Test
+    void managersSeeTotals_andDownloadOneRowPerMemberAndCourse() throws Exception {
+        TestUser finisher = registerUser();
+        TestUser leaver = registerUser();
+        join(finisher);
+        join(leaver);
+        assign(member, Instant.now().plus(Duration.ofDays(10)));
+        moveInDatabase(Duration.ofDays(-1));
+        assign(finisher, null);
+        assign(leaver, null);
+        jdbcTemplate.update("""
+                update student_courses set completed = true
+                where student_id = (select id from students where user_id = ?)
+                """, userId(finisher));
+        mockMvc.perform(as(owner, delete(org + "/members/" + userId(leaver)))).andExpect(status().isOk());
+
+        mockMvc.perform(as(owner, get(org + "/analytics")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.members").value(3))
+                .andExpect(jsonPath("$.data.learners").value(2))
+                .andExpect(jsonPath("$.data.activeLearners").value(0))
+                .andExpect(jsonPath("$.data.assignments").value(2))
+                .andExpect(jsonPath("$.data.completed").value(1))
+                .andExpect(jsonPath("$.data.completionRate").value(50.0))
+                .andExpect(jsonPath("$.data.overdue").value(1))
+                .andExpect(jsonPath("$.data.courses.length()").value(1))
+                .andExpect(jsonPath("$.data.courses[0].courseSlug").value(PAID_COURSE))
+                // The leaver's seat stays used but they aren't reported on
+                .andExpect(jsonPath("$.data.courses[0].seatsUsed").value(3))
+                .andExpect(jsonPath("$.data.courses[0].assigned").value(2));
+
+        var response = mockMvc.perform(as(owner, get(org + "/exports/training.csv")))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(response.getContentType()).startsWith("text/csv");
+        List<String> lines = response.getContentAsString(StandardCharsets.UTF_8).lines().toList();
+        assertThat(lines).hasSize(3);
+        assertThat(lines.getFirst()).contains("member_name,member_email,role");
+        assertThat(lines).anyMatch(line -> line.contains(member.email()) && line.contains(",overdue,"));
+        assertThat(lines).anyMatch(line -> line.contains(finisher.email()) && line.contains(",completed,"));
+
+        mockMvc.perform(as(member, get(org + "/analytics"))).andExpect(status().isForbidden());
+        mockMvc.perform(as(member, get(org + "/exports/training.csv"))).andExpect(status().isForbidden());
+        mockMvc.perform(as(registerUser(), get(org + "/exports/training.csv"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anOrganizationWithNothingAssigned_hasEmptyTotals() throws Exception {
+        mockMvc.perform(as(owner, get(org + "/analytics")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.assignments").value(0))
+                .andExpect(jsonPath("$.data.completionRate").value(0.0))
+                .andExpect(jsonPath("$.data.courses[0].assigned").value(0))
+                .andExpect(jsonPath("$.data.courses[0].started").value(0))
+                .andExpect(jsonPath("$.data.courses[0].averageProgress").value(0.0));
     }
 
     private void join(TestUser user) throws Exception {
