@@ -122,7 +122,7 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
         // Sign-in methods and secrets
         for (String table : List.of("user_oauth_identities", "user_totp_credentials", "mfa_recovery_codes",
                 "auth_one_time_tokens", "telegram_links", "notifications", "push_subscriptions",
-                "push_muted_types", "idempotency_keys", "instructor_follows")) {
+                "push_muted_types", "idempotency_keys", "instructor_follows", "organization_team_members")) {
             jdbc.update("delete from " + table + " where user_id = :userId", params);
         }
         // Emails waiting to go to them, and the record of those sent (matched by address, before it is anonymized)
@@ -214,6 +214,10 @@ public class AccountPrivacyServiceImpl implements AccountPrivacyService {
         queries.put("enrollments", """
                 select c.slug, e.enrolled_at as "enrolledAt", e.amount from enrollments e
                 join courses c on c.id = e.course_id where e.student_id = :studentId order by e.enrolled_at""");
+        queries.put("organizationTeams", """
+                select o.name as organization, t.name as team, tm.added_at as "addedAt"
+                from organization_team_members tm join organization_teams t on t.id = tm.team_id
+                join organizations o on o.id = tm.organization_id where tm.user_id = :userId order by tm.added_at""");
         queries.put("assignedTraining", """
                 select o.name as organization, c.slug, a.assigned_at as "assignedAt", a.due_at as "dueAt"
                 from organization_seat_assignments a join organization_seats s on s.id = a.seat_id

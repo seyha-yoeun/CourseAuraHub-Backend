@@ -191,8 +191,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
 
 - [x] **Assigned training with due dates** (M, P1) — done in `feat/assigned-training` (+ `feat/fe-assigned-training`); managers set, move or remove a deadline on an assigned seat; one reminder 3 days before and one after (`TRAINING_REMINDER_BEFORE`), an overdue report for managers and a "due" list in My learning
 - [x] **Org analytics and exports** (M, P1) — done in `feat/org-analytics` (+ `feat/fe-org-analytics`); totals and per-course figures at `/api/v1/me/organizations/{slug}/analytics`, one row per member and course in `/exports/training.csv`. Per organization for now: grouping by team comes with "Teams inside an organization"
-- [ ] **Teams inside an organization** (M, P1)
-  Groups of members for assigning courses and reporting.
+- [x] **Teams inside an organization** (M, P1) — done in `feat/organization-teams` (+ `feat/fe-organization-teams`); `/api/v1/me/organizations/{slug}/teams`, assign a course to a whole team, `teamId` on the analytics and the training CSV
 - [ ] **Single sign-on per organization** (L, P2)
   OIDC first, then SAML; SCIM to create and remove users.
 - [ ] **Org branding** (M, P2)
