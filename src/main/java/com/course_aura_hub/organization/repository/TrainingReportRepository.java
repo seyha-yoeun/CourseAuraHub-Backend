@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.List;
 
@@ -21,12 +22,16 @@ public class TrainingReportRepository {
 
     /**
      * One row per current member and assigned course they still have. The same people as
-     * {@link SeatAssignmentRepository#UNFINISHED}, plus those who finished. Takes the organization id.
+     * {@link SeatAssignmentRepository#UNFINISHED}, plus those who finished. Takes the organization id, then the team id twice: null for everyone.
      */
     private static final String TRAINING = """
             with training as (
                 select seat.id as seat_id, u.id as user_id, trim(concat(u.first_name, ' ', u.last_name)) as name, u.email,
-                       lower(m.role) as role, c.slug, c.title, a.assigned_at, a.due_at, sc.completed,
+                       lower(m.role) as role,
+                       (select string_agg(team.name, '; ' order by team.name) from organization_teams team
+                        join organization_team_members tm on tm.team_id = team.id
+                        where team.organization_id = seat.organization_id and tm.user_id = a.user_id) as teams,
+                       c.slug, c.title, a.assigned_at, a.due_at, sc.completed,
                        done.lessons as done, coalesce(done.minutes, 0) as minutes, done.last_at, course.lessons as total,
                        cc.issued_at, cc.certificate_number,
                        (not sc.completed and a.due_at is not null and a.due_at < now()) as overdue,
@@ -51,6 +56,8 @@ public class TrainingReportRepository {
                     join course_sections cs on cs.id = l.section_id
                     where cs.course_id = c.id) course
                 where seat.organization_id = ?
+                  and (cast(? as integer) is null or exists (
+                      select 1 from organization_team_members tm where tm.team_id = ? and tm.user_id = a.user_id))
             )
             """;
 
@@ -59,7 +66,7 @@ public class TrainingReportRepository {
     public record Totals(long learners, long activeLearners, long assignments, long completed, long overdue, long minutes) {
     }
 
-    public Totals totals(Integer organizationId, Instant activeSince) {
+    public Totals totals(Integer organizationId, Integer teamId, Instant activeSince) {
         return jdbc.queryForObject(TRAINING + """
                 select count(distinct user_id) as learners,
                        count(distinct user_id) filter (where last_at >= ?) as active,
@@ -68,11 +75,11 @@ public class TrainingReportRepository {
                 from training
                 """, (rs, row) -> new Totals(rs.getLong("learners"), rs.getLong("active"), rs.getLong("assignments"),
                 rs.getLong("completed"), rs.getLong("overdue"), rs.getLong("minutes")),
-                organizationId, Timestamp.from(activeSince));
+                organizationId, teamId, teamId, Timestamp.from(activeSince));
     }
 
-    /** Every course the organization has seats for, also those nobody was given yet. */
-    public List<CourseTotals> courses(Integer organizationId) {
+    /** Every course the organization has seats for, also those nobody was given yet. Seat counts are never per team. */
+    public List<CourseTotals> courses(Integer organizationId, Integer teamId) {
         return jdbc.query(TRAINING + """
                 select c.slug, c.title, seat.total as seats,
                        (select count(*) from organization_seat_assignments a where a.seat_id = seat.id) as used,
@@ -88,14 +95,14 @@ public class TrainingReportRepository {
                 """, (rs, row) -> new CourseTotals(rs.getString("slug"), rs.getString("title"), rs.getInt("seats"),
                 rs.getLong("used"), rs.getLong("assigned"), rs.getLong("started"), rs.getLong("completed"),
                 scaled(rs.getBigDecimal("progress")), rs.getLong("overdue"), rs.getLong("minutes")),
-                organizationId, organizationId);
+                organizationId, teamId, teamId, organizationId);
     }
 
     /** Columns in the order of the CSV report. Read in batches, so a big organization never sits in memory whole. */
-    public void forEachMemberCourse(Integer organizationId, RowCallbackHandler handler) {
+    public void forEachMemberCourse(Integer organizationId, Integer teamId, RowCallbackHandler handler) {
         jdbc.query(connection -> {
             var statement = connection.prepareStatement(TRAINING + """
-                    select name, email, role, slug, title, assigned_at, due_at,
+                    select name, email, role, teams, slug, title, assigned_at, due_at,
                            case when completed then 'completed' when overdue then 'overdue'
                                 when done > 0 then 'in_progress' else 'not_started' end as status,
                            done, total, progress, minutes, last_at, issued_at, certificate_number
@@ -104,6 +111,8 @@ public class TrainingReportRepository {
                     """);
             statement.setFetchSize(FETCH_SIZE);
             statement.setInt(1, organizationId);
+            statement.setObject(2, teamId, Types.INTEGER);
+            statement.setObject(3, teamId, Types.INTEGER);
             return statement;
         }, handler);
     }

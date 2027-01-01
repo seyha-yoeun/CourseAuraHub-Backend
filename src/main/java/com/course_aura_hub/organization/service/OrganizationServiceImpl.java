@@ -28,6 +28,7 @@ import com.course_aura_hub.notification.model.NotificationType;
 import com.course_aura_hub.notification.service.NotificationService;
 import com.course_aura_hub.organization.config.TrainingReminderProperties;
 import com.course_aura_hub.organization.dto.OrganizationDtos;
+import com.course_aura_hub.organization.dto.OrganizationTeamDtos;
 import com.course_aura_hub.organization.model.Organization;
 import com.course_aura_hub.organization.model.OrganizationInvite;
 import com.course_aura_hub.organization.model.OrganizationMember;
@@ -38,6 +39,7 @@ import com.course_aura_hub.organization.repository.OrganizationInviteRepository;
 import com.course_aura_hub.organization.repository.OrganizationMemberRepository;
 import com.course_aura_hub.organization.repository.OrganizationRepository;
 import com.course_aura_hub.organization.repository.OrganizationSeatRepository;
+import com.course_aura_hub.organization.repository.OrganizationTeamRepository;
 import com.course_aura_hub.organization.repository.SeatAssignmentRepository;
 import com.course_aura_hub.student.model.Student;
 import com.course_aura_hub.student.repository.StudentCourseRepository;
@@ -52,6 +54,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -73,6 +76,7 @@ public class OrganizationServiceImpl implements OrganizationService {
     private final OrganizationSeatRepository seatRepository;
     private final SeatAssignmentRepository assignmentRepository;
     private final OrganizationInviteRepository inviteRepository;
+    private final OrganizationTeamRepository teamRepository;
     private final UserRepository userRepository;
     private final CourseRepository courseRepository;
     private final EnrollmentService enrollmentService;
@@ -92,7 +96,8 @@ public class OrganizationServiceImpl implements OrganizationService {
     public OrganizationServiceImpl(
             OrganizationAccess access, OrganizationRepository organizationRepository, OrganizationMemberRepository memberRepository,
             OrganizationSeatRepository seatRepository, SeatAssignmentRepository assignmentRepository,
-            OrganizationInviteRepository inviteRepository, UserRepository userRepository, CourseRepository courseRepository,
+            OrganizationInviteRepository inviteRepository, OrganizationTeamRepository teamRepository,
+            UserRepository userRepository, CourseRepository courseRepository,
             EnrollmentService enrollmentService, LearnerAccountService learnerAccountService,
             StudentCourseRepository studentCourseRepository, LessonRepository lessonRepository,
             LessonProgressRepository progressRepository, CourseCertificateRepository certificateRepository,
@@ -106,6 +111,7 @@ public class OrganizationServiceImpl implements OrganizationService {
         this.seatRepository = seatRepository;
         this.assignmentRepository = assignmentRepository;
         this.inviteRepository = inviteRepository;
+        this.teamRepository = teamRepository;
         this.userRepository = userRepository;
         this.courseRepository = courseRepository;
         this.enrollmentService = enrollmentService;
@@ -240,21 +246,67 @@ public class OrganizationServiceImpl implements OrganizationService {
         access.requireManager(organization, actor);
         memberRepository.findById(new OrganizationMember.Id(organization.getId(), memberId))
                 .orElseThrow(() -> new BusinessRuleException("Only members of this organization can get a seat"));
-        Course course = courseRepository.findBySlug(courseSlug).orElseThrow(() -> ResourceNotFoundException.of("Course", courseSlug));
-        OrganizationSeat seat = seatRepository.findForUpdate(organization.getId(), course.getId())
-                .orElseThrow(() -> new BusinessRuleException("This organization has no seats for " + course.getTitle()));
-        if (course.getStatus() != CourseStatus.PUBLISHED) {
-            throw new BusinessRuleException("Seats can only be used on published courses");
-        }
+        OrganizationSeat seat = lockSeat(organization, courseSlug);
         long used = assignmentRepository.countByIdSeatId(seat.getId());
         if (used >= seat.getTotal()) {
             throw new BusinessRuleException("All seats for this course are in use");
         }
         User user = userRepository.findById(memberId).orElseThrow(() -> ResourceNotFoundException.of("User", memberId));
         Student student = learnerAccountService.currentStudent(user.getEmail());
-        if (studentCourseRepository.existsByStudentIdAndCourseId(student.getId(), course.getId())) {
+        if (studentCourseRepository.existsByStudentIdAndCourseId(student.getId(), seat.getCourse().getId())) {
             throw new DuplicateResourceException("This member already has access to the course");
         }
+        giveSeat(actor, organization, seat, memberId, student, dueAt);
+        return seat(seat, used + 1);
+    }
+
+    @Override
+    @Transactional
+    public OrganizationTeamDtos.Assigned assignTeam(Actor actor, String slug, String courseSlug, Integer teamId, Instant dueAt) {
+        Organization organization = access.requireOrganization(slug);
+        access.requireManager(organization, actor);
+        if (!teamRepository.exists(organization.getId(), teamId)) {
+            throw ResourceNotFoundException.of("Team", teamId);
+        }
+        List<User> people = userRepository.findAllById(teamRepository.memberIds(organization.getId(), teamId)).stream()
+                .filter(User::isEnabled)
+                .toList();
+        if (people.isEmpty()) {
+            throw new BusinessRuleException("This team has no members yet");
+        }
+        OrganizationSeat seat = lockSeat(organization, courseSlug);
+        Map<UUID, Student> without = new LinkedHashMap<>();
+        for (User user : people) {
+            Student student = learnerAccountService.currentStudent(user.getEmail());
+            if (!studentCourseRepository.existsByStudentIdAndCourseId(student.getId(), seat.getCourse().getId())) {
+                without.put(user.getId(), student);
+            }
+        }
+        long used = assignmentRepository.countByIdSeatId(seat.getId());
+        long free = Math.max(0, seat.getTotal() - used);
+        if (without.size() > free) {
+            throw new BusinessRuleException("This team needs %d seats but only %d are free".formatted(without.size(), free));
+        }
+        without.forEach((userId, student) -> giveSeat(actor, organization, seat, userId, student, dueAt));
+        log.info("Course assigned to team organizationId={} teamId={} courseId={} seats={}",
+                organization.getId(), teamId, seat.getCourse().getId(), without.size());
+        return new OrganizationTeamDtos.Assigned(without.size(), people.size() - without.size(), seat(seat, used + without.size()));
+    }
+
+    /** Locks the seats, so the count that follows holds until the new assignments are saved. */
+    private OrganizationSeat lockSeat(Organization organization, String courseSlug) {
+        Course course = courseRepository.findBySlug(courseSlug).orElseThrow(() -> ResourceNotFoundException.of("Course", courseSlug));
+        OrganizationSeat seat = seatRepository.findForUpdate(organization.getId(), course.getId())
+                .orElseThrow(() -> new BusinessRuleException("This organization has no seats for " + course.getTitle()));
+        if (course.getStatus() != CourseStatus.PUBLISHED) {
+            throw new BusinessRuleException("Seats can only be used on published courses");
+        }
+        return seat;
+    }
+
+    /** Callers have locked the seats and checked there is a free one. */
+    private void giveSeat(Actor actor, Organization organization, OrganizationSeat seat, UUID memberId, Student student, Instant dueAt) {
+        Course course = seat.getCourse();
         enrollmentService.create(new EnrollmentCreateRequest(student.getId(), course.getId(), BigDecimal.ZERO, null));
         SeatAssignment assignment = SeatAssignment.builder()
                 .id(new SeatAssignment.Id(seat.getId(), memberId))
@@ -269,7 +321,10 @@ public class OrganizationServiceImpl implements OrganizationService {
         notificationService.notifyUsers(List.of(memberId), NotificationType.ENROLLED, "You're enrolled",
                 message, "/learn/" + course.getSlug());
         log.info("Seat assigned organizationId={} courseId={} userId={}", organization.getId(), course.getId(), memberId);
-        return new OrganizationDtos.Seat(course.getSlug(), course.getTitle(), seat.getTotal(), (int) used + 1);
+    }
+
+    private static OrganizationDtos.Seat seat(OrganizationSeat seat, long used) {
+        return new OrganizationDtos.Seat(seat.getCourse().getSlug(), seat.getCourse().getTitle(), seat.getTotal(), (int) used);
     }
 
     @Override

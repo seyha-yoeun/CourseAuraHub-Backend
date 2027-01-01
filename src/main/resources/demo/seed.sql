@@ -1414,6 +1414,14 @@ BEGIN
         FROM (SELECT user_id FROM seed_tmp.people WHERE kind = 'bulk' AND student_id IS NOT NULL
               AND user_id NOT IN (SELECT user_id FROM organization_members) ORDER BY random() LIMIT v_org.members) p;
 
+        INSERT INTO organization_teams (organization_id, name, created_at)
+        SELECT v_org_id, x, now() - make_interval(days => v_org.days - 3) FROM unnest(ARRAY['New joiners', 'Specialists']) AS x;
+        INSERT INTO organization_team_members (team_id, organization_id, user_id, added_at)
+        SELECT t.id, v_org_id, m.user_id, m.joined_at
+        FROM (SELECT user_id, joined_at, row_number() OVER (ORDER BY joined_at DESC, user_id) AS n
+              FROM organization_members WHERE organization_id = v_org_id AND role <> 'OWNER') m
+        JOIN organization_teams t ON t.organization_id = v_org_id AND t.name = CASE WHEN m.n <= v_org.members / 2 THEN 'New joiners' ELSE 'Specialists' END;
+
         FOR v_seat IN SELECT seed_tmp.cid(x) AS course_id FROM unnest(v_org.courses) AS x LOOP
             INSERT INTO organization_seats (organization_id, course_id, total, created_at)
             VALUES (v_org_id, v_seat.course_id, v_org.members + seed_tmp.rint(2, 10), now() - make_interval(days => v_org.days - 2))
