@@ -32,4 +32,16 @@ public final class VideoDtos {
 
     public record Transcript(Integer lessonId, String language, String text) {
     }
+
+    /** @param startSeconds where in the video the text starts */
+    public record TranscriptMatch(Integer lessonId, String lessonTitle, String sectionTitle, String language,
+                                  int startSeconds, String text) {
+    }
+
+    /**
+     * @param lessonsSearched lessons the viewer can watch that have a searchable transcript
+     * @param hasMore         there were more matches than the list holds
+     */
+    public record TranscriptSearch(int lessonsSearched, boolean hasMore, List<TranscriptMatch> matches) {
+    }
 }

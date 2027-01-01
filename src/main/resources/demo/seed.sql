@@ -2076,6 +2076,21 @@ BEGIN
         FROM stored_files f WHERE f.original_name = v_row.slug || '-lesson-' || v_row.id || '-' || v_row.code || '.vtt';
     END LOOP;
 
+    -- The demo caption files don't exist in storage, so their searchable text is written here
+    INSERT INTO lesson_caption_passages (caption_id, position, start_seconds, text)
+    SELECT c.id, line.n - 1, (line.n - 1) * 25, replace(line.body, '{lesson}', l.title)
+    FROM lesson_captions c JOIN lessons l ON l.id = c.lesson_id
+    JOIN (VALUES
+        ('en', 1, 'Welcome back. In this lesson we look at {lesson}, and why it matters in real projects.'),
+        ('en', 2, 'Let''s start with a small example, and build it up one step at a time.'),
+        ('en', 3, 'A common mistake here is skipping the error message. Read it first, it usually tells you what went wrong.'),
+        ('en', 4, 'To recap {lesson}: keep it simple, test it early, and try the exercise before the next video.'),
+        ('km', 1, 'សូមស្វាគមន៍មកវិញ។ ក្នុងមេរៀននេះ យើងនឹងសិក្សាអំពី {lesson}។'),
+        ('km', 2, 'ចូរចាប់ផ្ដើមជាមួយឧទាហរណ៍តូចមួយ ហើយបង្កើតវាម្ដងមួយជំហាន។'),
+        ('km', 3, 'កំហុសទូទៅគឺការរំលងសារកំហុស។ សូមអានវាជាមុនសិន។')
+    ) AS line(code, n, body) ON line.code = c.language;
+    UPDATE lesson_captions SET indexed_ref = file_ref;
+
     -- Every storage:// reference above has its stored file
     INSERT INTO stored_files (id, uploaded_by, purpose, object_key, content_type, size_bytes, original_name, status, created_at, updated_at)
     SELECT gen_random_uuid(), st.user_id, 'ASSIGNMENT_SUBMISSION', substr(a.file_url, 11), 'application/pdf', seed_tmp.rint(80000, 4000000),

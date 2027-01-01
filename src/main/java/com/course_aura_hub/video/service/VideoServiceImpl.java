@@ -32,12 +32,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class VideoServiceImpl implements VideoService {
 
-    private static final String STORAGE_PREFIX = "storage://";
+    static final String STORAGE_PREFIX = "storage://";
     private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}(-[a-z0-9]{2,8})?");
     private static final int MAX_PLAYLIST_BYTES = 1024 * 1024;
-    private static final int MAX_CAPTION_BYTES = 2 * 1024 * 1024;
-    private static final Pattern CUE_TIMING = Pattern.compile("^\\s*(\\d{2}:)?\\d{2}:\\d{2}\\.\\d{3}\\s+-->.*$");
-    private static final Pattern TAG = Pattern.compile("<[^>]+>");
+    static final int MAX_CAPTION_BYTES = 2 * 1024 * 1024;
 
     private final LessonRepository lessonRepository;
     private final CourseAccess courseAccess;
@@ -97,7 +95,7 @@ public class VideoServiceImpl implements VideoService {
             throw new ResourceNotFoundException("This lesson has no captions in " + lang);
         }
         byte[] vtt = objectStore.read(refs.getFirst().substring(STORAGE_PREFIX.length()), MAX_CAPTION_BYTES);
-        return new VideoDtos.Transcript(lessonId, lang, toText(new String(vtt, StandardCharsets.UTF_8)));
+        return new VideoDtos.Transcript(lessonId, lang, WebVtt.text(new String(vtt, StandardCharsets.UTF_8)));
     }
 
     @Override
@@ -112,7 +110,7 @@ public class VideoServiceImpl implements VideoService {
         jdbcTemplate.update("""
                 insert into lesson_captions (lesson_id, language, label, file_ref, created_by) values (?, ?, ?, ?, ?)
                 on conflict (lesson_id, language) do update set label = excluded.label, file_ref = excluded.file_ref,
-                    created_by = excluded.created_by, created_at = now()
+                    created_by = excluded.created_by, created_at = now(), index_attempts = 0, index_after = now()
                 """, lesson.getId(), lang, request.label().trim(), ref, actor.userId());
         return new VideoDtos.Caption(lang, request.label().trim(), fileService.playableUrl(ref));
     }
@@ -167,34 +165,5 @@ public class VideoServiceImpl implements VideoService {
             throw new BusinessRuleException("Language must be a code such as en or km");
         }
         return lang;
-    }
-
-    /** The spoken text of a WebVTT file: only the lines after each cue's timing, without markup. */
-    static String toText(String vtt) {
-        StringBuilder text = new StringBuilder();
-        String previous = null;
-        for (String block : vtt.replace("\uFEFF", "").split("\\R\\s*\\R")) {
-            List<String> lines = block.lines().map(String::trim).toList();
-            int timing = -1;
-            for (int i = 0; i < lines.size(); i++) {
-                if (CUE_TIMING.matcher(lines.get(i)).matches()) {
-                    timing = i;
-                    break;
-                }
-            }
-            // Header, NOTE, STYLE and REGION blocks have no timing line
-            if (timing < 0) {
-                continue;
-            }
-            for (String line : lines.subList(timing + 1, lines.size())) {
-                String spoken = TAG.matcher(line).replaceAll("").trim();
-                // Rolling captions often repeat the last line; keep it once
-                if (!spoken.isEmpty() && !spoken.equals(previous)) {
-                    text.append(text.isEmpty() ? "" : " ").append(spoken);
-                    previous = spoken;
-                }
-            }
-        }
-        return text.toString();
     }
 }
