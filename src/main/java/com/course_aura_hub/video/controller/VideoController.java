@@ -4,6 +4,7 @@ import com.course_aura_hub.auth.security.AuthUserPrincipal;
 import com.course_aura_hub.common.dto.ApiResponse;
 import com.course_aura_hub.common.security.Actor;
 import com.course_aura_hub.video.dto.VideoDtos;
+import com.course_aura_hub.video.service.TranscriptSearchService;
 import com.course_aura_hub.video.service.VideoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,6 +31,7 @@ public class VideoController {
     private static final MediaType HLS = MediaType.parseMediaType("application/vnd.apple.mpegurl");
 
     private final VideoService videoService;
+    private final TranscriptSearchService transcriptSearchService;
 
     @GetMapping("/api/v1/me/lessons/{lessonId}/media")
     @Operation(summary = "A video lesson's stream and captions", description = "For viewers who can watch the lesson. "
@@ -55,6 +57,14 @@ public class VideoController {
                                                                         @RequestParam(defaultValue = "en") String lang,
                                                                         @AuthenticationPrincipal AuthUserPrincipal user) {
         return ResponseEntity.ok(ApiResponse.success(videoService.transcript(Actor.of(user), lessonId, lang)));
+    }
+
+    @GetMapping("/api/v1/me/courses/{slug}/transcript-search")
+    @Operation(summary = "Search a course's transcripts", description = "Where q is said in the course's videos, with the "
+            + "second to jump to. Covers only lessons the viewer can watch now. At most 30 matches, whole phrases first.")
+    public ResponseEntity<ApiResponse<VideoDtos.TranscriptSearch>> searchTranscripts(
+            @PathVariable String slug, @RequestParam String q, @AuthenticationPrincipal AuthUserPrincipal user) {
+        return ResponseEntity.ok(ApiResponse.success(transcriptSearchService.search(Actor.of(user), slug, q)));
     }
 
     @PutMapping("/api/v1/courses/{slug}/lessons/{lessonId}/captions/{lang}")

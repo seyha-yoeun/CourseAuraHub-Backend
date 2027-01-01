@@ -134,7 +134,7 @@ lesson Q&A, notes, surveys, reminders, AI assistant, HLS video with captions, ch
   behind it plans again.
 - [x] **Streak freeze** (S, P2) — done in `feat/streak-freeze` (+ `feat/fe-streak-freeze`); derived from study days, one missed day per Monday–Sunday week; `freezeAvailable` and `frozenDays` on the dashboard streak
   Streaks exist; add one freeze per week that saves a streak on a missed day.
-- [ ] **Search inside a course's transcripts** (M, P1)
+- [x] **Search inside a course's transcripts** (M, P1) — done in `feat/transcript-search` (+ `feat/fe-transcript-search`); `GET /api/v1/me/courses/{slug}/transcript-search`, matches by word in English and Khmer
   "Where does the instructor explain recursion?" returns lessons and the time in the video, using the WebVTT
   transcripts already stored.
 - [ ] **Video chapters** (S, P1)
